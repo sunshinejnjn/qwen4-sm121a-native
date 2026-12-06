@@ -1,0 +1,34 @@
+--- vllm-gates-dflash2/speculator_config.py.orig	2026-12-06 23:17:15.825820548 +0800
++++ vllm-gates-dflash2/speculator_config.py.patched	2026-12-06 23:17:15.826599926 +0800
+@@ -237,6 +237,12 @@
+ 
+         target = spec.target_model_config
+         draft_hf_overrides = cls.draft_hf_overrides(spec)
++        draft_quantization_config = None  # [qwen4-spark-dflash2-taps]
++        if spec.quantization_config is not None:
++            from vllm.config.quantization import resolve_quantization_config
++            draft_quantization_config = resolve_quantization_config(
++                spec.quantization, spec.quantization_config
++            )
+         spec.draft_model_config = ModelConfig(
+             model=spec.model,
+             runner="draft",
+@@ -253,11 +259,18 @@
+             max_model_len=spec.max_model_len,  # type: ignore[arg-type]
+             spec_target_max_model_len=target.max_model_len,
+             quantization=spec.quantization,
++            quantization_config=draft_quantization_config,
+             enforce_eager=target.enforce_eager,
+             max_logprobs=target.max_logprobs,
+             hf_overrides=draft_hf_overrides,
+             config_format=target.config_format,
+         )
++        if (
++            draft_quantization_config is not None
++            and spec.draft_model_config.quantization is None
++        ):
++            spec.quantization = "online"
++            return cls.configure(spec)
+ 
+         config_cls = _resolve_checkpoint_config_class(spec, cls)
+         if spec.method is None:
