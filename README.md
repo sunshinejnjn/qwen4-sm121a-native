@@ -121,10 +121,19 @@ and will be wiped by a package upgrade. Recovery procedure:
 - The vLLM gate edits are candidates for an upstream PR (small, and useful to
   every GB10/SM12x user).
 
+## License
+
+Apache-2.0 (see `LICENSE` and `NOTICE`). The basic idea — native SM121a NVFP4
+KV support via patched FlashInfer CAKE QSA kernels — comes from
+[MhaWay/Qwen4-Hybrid-Spark](https://github.com/MhaWay/Qwen4-Hybrid-Spark)
+(Apache-2.0). This repo's contribution is the port to a native vLLM
+installation plus the two vLLM capability-gate edits.
+
 ## Credits
 
 - [MhaWay/Qwen4-Hybrid-Spark](https://github.com/MhaWay/Qwen4-Hybrid-Spark) —
-  SM121a CAKE NVFP4 patch (Apache-2.0), configuration knowledge.
+  the basic approach (native SM121a NVFP4 KV via patched FlashInfer CAKE QSA)
+  and the `patch_sm121.py` script (Apache-2.0).
 - FlashInfer team — kernels (Apache-2.0); `csrc` sources from tag `v0.7.6.post1`.
 - vLLM project — engine (Apache-2.0).
 - NVIDIA — GB10/SM121a platform.

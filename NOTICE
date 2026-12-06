@@ -1,0 +1,30 @@
+# NOTICE
+
+This repository's original documentation and scripts are Apache-2.0 licensed
+(see LICENSE).
+
+The basic approach — native SM121a NVFP4 KV cache support for Qwen4 on GB10 —
+and the `patches/patch_sm121.py` script originate from:
+
+  MhaWay/Qwen4-Hybrid-Spark
+  https://github.com/MhaWay/Qwen4-Hybrid-Spark
+  Copyright (c) 2026 Emanuele D'Angelo (MhaWay), Apache-2.0
+
+This repo's own contributions are:
+
+- the port of that approach from a Docker image to a native vLLM venv,
+  including restoring the `csrc/` CUDA sources missing from the flashinfer
+  wheel (sourced from upstream flashinfer tag v0.7.6.post1, Apache-2.0);
+- two vLLM capability-gate edits (`vllm-gates/`) enabling SM12x for QSA NVFP4
+  and routing it to the cake backend.
+
+Third-party components keep their own licenses:
+
+- FlashInfer — Apache-2.0 (kernels; csrc sources from tag v0.7.6.post1)
+- vLLM — Apache-2.0 (engine)
+- NVIDIA — GB10/SM121a platform
+
+`patches/fetch_dflash2_taps.sh` fetches a third-party patch (Preston Logan's
+DFlash2 taps) that is NOT vendored here because the upstream repository
+carries no license file. Usage terms should be verified with the upstream
+author before redistribution.
