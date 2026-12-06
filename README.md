@@ -18,7 +18,7 @@ Full write-up of how we enabled the NVFP4 KV cache for Qwen4-35B-A3B (QSA attent
 on an NVIDIA DGX Spark (GB10, compute capability 12.1 / SM121a) using a **native**
 vLLM + FlashInfer installation — no Docker, no patched wheel.
 
-Date: 2026-12-06. Host: `jnjn-spark-msi`, vLLM `0.35.0rc1.dev318+g281bfa5e3`,
+Date: 2026-12-06. Hardware: DGX Spark (GB10). vLLM `0.35.0rc1.dev318+g281bfa5e3`,
 FlashInfer `0.7.6.post1`, CUDA toolkit 13.5, systemd service `vllm-qwen4.service`.
 
 ## Background
