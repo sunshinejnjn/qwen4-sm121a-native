@@ -5,8 +5,10 @@ Everything below happened on 2026-12-06 on host `jnjn-spark-msi`
 
 ## 0. Starting state
 
-- Service `vllm-qwen4.service` running `dealignai/Qwen4-35B-A3B-UNCENSORED-NVFP4`
-  with `--kv-cache-dtype fp8`, MTP speculative decoding (2 tokens), indexer KV fp8.
+- Service `vllm-qwen4.service` running `RadixArk/Qwen4-35B-A3B-NVFP4`
+  (the target NVFP4 checkpoint; our host served a fine-tune of it under
+  `dealignai/Qwen4-35B-A3B-UNCENSORED-NVFP4` during validation) with
+  `--kv-cache-dtype fp8`, MTP speculative decoding (2 tokens), indexer KV fp8.
 - venv `~/vllm`: vLLM `0.35.0rc1.dev318+g281bfa5e3`, FlashInfer `0.7.6.post1`.
 - Goal: NVFP4 KV cache natively (no Docker), per MhaWay/Qwen4-Hybrid-Spark.
 
