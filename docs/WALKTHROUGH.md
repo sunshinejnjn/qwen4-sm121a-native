@@ -159,3 +159,12 @@ auto-patch step (reference copy: `integration/setup_vllm.sh.reference`):
 
 Proven: full `apply.sh` rerun on a patched tree is a pure no-op
 (all components report already-patched, verify 8/8 OK, JIT smoke test OK).
+
+## Serve recipes (integration/)
+
+- `integration/vllm-serve-recipe.sh` — validated MTP serve command
+  (num_speculative_tokens=2, nvfp4 KV, fp8 indexer).
+- `integration/vllm-serve-recipe-dflash2.sh` — DFlash2 variant
+  (method=dflash, 3 tokens, probabilistic/block sampling, draft model
+  `RadixArk/Qwen4-35B-A3B-Dflash2`; download with
+  `hf download RadixArk/Qwen4-35B-A3B-Dflash2`).
