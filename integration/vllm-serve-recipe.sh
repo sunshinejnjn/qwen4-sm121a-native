@@ -3,7 +3,7 @@
 # (requires the patches from this repo to be applied first; see apply.sh).
 #
 # Replace [your_nvfp4_qwen4_35b_safetensors_model] with your model path or
-# HF repo id, e.g. dealignai/Qwen4-35B-A3B-UNCENSORED-NVFP4.
+# HF repo id, e.g. RadixArk/Qwen4-35B-A3B-NVFP4.
 #
 # This recipe uses the MTP speculative decoder (num_speculative_tokens=2).
 # For DFlash2 instead, see vllm-serve-recipe-dflash2.sh.
