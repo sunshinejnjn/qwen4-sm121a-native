@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """Enable DFlash2 auxiliary hidden-state taps on the pinned Qwen4 vLLM image.
 
+Upstream: Preston Logan, https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark
+(pinned commit 2020f8c51f7de00775e4025660fffc49d3cfcbda, fetched + SHA-256
+verified by patches/fetch_dflash2_taps.sh; upstream carries no license, so
+this adapted copy is shipped here while the original is fetched at build time).
+Local adaptations: auto-detect the vllm package path (override: VLLM_SITE);
+four file-hash gates relaxed to notes because this vLLM build differs from the
+pinned Docker image (all anchor checks remain fail-closed).
+
 Idempotent and hash-checked against the pinned image's config.py and model.py.
 Captures each tapped layer's mixed single-stream attention input (block_input)
 in place with zero extra hyper-connection compute. When aux_hidden_state_layers

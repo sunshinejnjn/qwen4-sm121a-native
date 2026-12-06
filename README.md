@@ -104,8 +104,17 @@ full 1M context auto-fits.
 
 - `patches/patch_sm121.py` — upstream SM121a CAKE NVFP4 patch (from
   MhaWay/Qwen4-Hybrid-Spark, Apache-2.0; see `patches/UPSTREAM-PATCH-README.md`).
-- `patches/fetch_dflash2_taps.sh` — upstream DFlash2 taps fetcher (not yet used;
-  MTP is current).
+- `patches/fetch_dflash2_taps.sh` — pinned-commit fetcher for the DFlash2 taps
+  patch (used since v0.2-dflash2).
+- `patches/apply_dflash2_taps.py` — DFlash2 taps patch, adapted from
+  **Preston Logan's** upstream
+  ([prestonlogan/Qwen4-35B-Single-DGX-Spark](https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark),
+  pinned commit `2020f8c`; upstream carries no license, so the original is
+  fetched at build time and only our adapted copy is shipped here). Local
+  adaptations: auto-detects the vllm package path (override: `VLLM_SITE`);
+  file-hash gates relaxed to notes, anchor checks remain fail-closed.
+- `vllm-gates-dflash2/` — pre/post copies and diffs of the six DFlash2-touched
+  vLLM files (tag `v0.2-dflash2`).
 - `vllm-gates/*.orig` — pre-patch originals (vLLM `0.35.0rc1.dev318`,
   FlashInfer `0.7.6.post1`).
 - `vllm-gates/*.patched` — post-patch copies of the two vLLM files.
