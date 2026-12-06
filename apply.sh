@@ -120,3 +120,7 @@ EOF
 echo
 echo "Done. Now set --kv-cache-dtype nvfp4 in your service unit, then:"
 echo "  sudo systemctl daemon-reload && sudo systemctl restart <your-vllm-service>"
+
+echo "== step: DFlash2 taps (optional, dflash spec decoding) =="
+"$PY" "$HERE/patches/apply_dflash2_taps.py"
+echo "done. DFlash2 taps applied (idempotent; markers: [qwen4-spark-dflash2-taps])."

@@ -1,0 +1,33 @@
+--- vllm-gates-dflash2/dflash.config.py.orig	2026-12-06 23:17:15.807632010 +0800
++++ vllm-gates-dflash2/dflash.config.py.patched	2026-12-06 23:17:15.808799772 +0800
+@@ -2,7 +2,10 @@
+ # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
+ from typing import TYPE_CHECKING
+ 
+-from vllm.v1.worker.gpu.spec_decode.eagle.config import wrap_eagle_hf_config
++from vllm.v1.worker.gpu.spec_decode.eagle.config import (
++    check_draft_lm_head_quantization,  # [qwen4-spark-dflash2-taps]
++    wrap_eagle_hf_config,
++)
+ from vllm.v1.worker.gpu.spec_decode.speculator_config import (
+     DraftModelSpeculatorConfig,
+ )
+@@ -16,6 +19,7 @@
+     speculator_class = (
+         "vllm.v1.worker.gpu.spec_decode.dflash.speculator.DFlashSpeculator"
+     )
++    supported_options = frozenset({"draft_lm_head_quantization"})
+     uses_target_hidden_states = True
+     parallel_drafting = True
+     supports_watermarking = True
+@@ -32,6 +36,10 @@
+         wrap_eagle_hf_config(spec, cls.base_method)
+ 
+     @classmethod
++    def apply_options(cls, spec: "SpeculativeConfig") -> None:
++        check_draft_lm_head_quantization(spec)
++
++    @classmethod
+     def supports_draft_eplb(cls, draft_model_config: "ModelConfig") -> bool:
+         return draft_model_config.is_moe
+ 

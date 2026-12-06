@@ -119,3 +119,26 @@ Originals preserved.
 
 `~/vllm` now runs Qwen4-35B-A3B with **NVFP4 KV cache on native SM121a cake
 kernels**, MTP speculative decoding, indexer fp8 — all without Docker.
+
+## DFlash2 adaptation (2026-12-06, tag v0.2-dflash2)
+
+Adds DFlash2 speculative decoding on top of the NVFP4 KV runtime:
+
+1. `patches/apply_dflash2_taps.py` — adapted from Preston Logan's
+   `apply_dflash2_taps.py` (pinned commit `2020f8c`, SHA-256 verified via
+   `patches/fetch_dflash2_taps.sh`; upstream carries no license, so we
+   fetch-not-vendor the original and ship only our adapted copy). Changes vs
+   upstream: SITE path auto-detects the vllm package of the running Python
+   env (override with `VLLM_SITE`); four file-hash gates downgraded to notes
+   (our vLLM build differs from the pinned Docker image) while all anchor
+   checks remain fail-closed.
+2. Draft model: `RadixArk/Qwen4-35B-A3B-Dflash2` @ `cb9d9b21...` (0.75 GB,
+   no license on the card — download only, not redistributed).
+3. Service: `--speculative-config` switched from mtp to
+   `{"method":"dflash","num_speculative_tokens":3,
+   "draft_model":"<local draft path>",
+   "draft_sample_method":"probabilistic","rejection_sample_method":"block"}`.
+   `draft_lm_head_quantization` deliberately NOT set (keeps both LM heads
+   BF16, avoids vocab trimming).
+4. Rollback: tag `v0.1-nvfp4-mtp` (nvfp4 + MTP) or restore the `.pre.bak`
+   copies; diffs in `vllm-gates-dflash2/`.

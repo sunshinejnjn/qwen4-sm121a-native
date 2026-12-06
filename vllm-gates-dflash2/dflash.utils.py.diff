@@ -1,0 +1,90 @@
+--- vllm-gates-dflash2/dflash.utils.py.orig	2026-12-06 23:17:15.813628483 +0800
++++ vllm-gates-dflash2/dflash.utils.py.patched	2026-12-06 23:17:15.814606388 +0800
+@@ -6,9 +6,9 @@
+ from vllm.model_executor.model_loader import get_model
+ from vllm.model_executor.model_loader.utils import get_draft_load_config
+ from vllm.v1.worker.gpu.spec_decode.eagle.utils import (
+-    _should_share,
+     get_target_lm_head,
+     maybe_share_target_embed,
++    share_target_lm_head,  # [qwen4-spark-dflash2-taps]
+ )
+ 
+ 
+@@ -59,17 +59,64 @@
+ 
+     maybe_share_target_embed(dflash_model, draft_inner, target_inner)
+ 
+-    target_lm_head = get_target_lm_head(target_model, target_language_model)
+-    draft_lm_head = getattr(dflash_model, "lm_head", None)
+-    if (
+-        target_lm_head is not None
+-        and not getattr(dflash_model.config, "has_own_lm_head", False)
+-        and _should_share(
+-            dflash_model, "has_own_lm_head", draft_lm_head, target_lm_head
+-        )
+-    ):
+-        if draft_lm_head is not None:
+-            del dflash_model.lm_head
+-        dflash_model.lm_head = target_lm_head
++    raw_target_head = get_target_lm_head(target_model, target_language_model)
++    verifier_fp8_head = share_target_lm_head(
++        dflash_model,
++        raw_target_head,
++        speculative_config.draft_lm_head_quantization,
++        can_share=not getattr(dflash_model.config, "has_own_lm_head", False),
++    )
++    if verifier_fp8_head is not None and speculative_config.draft_lm_head_quantization == "fp8":
++        import os, torch
++        from vllm.model_executor.layers.vocab_parallel_embedding import ParallelLMHead
++        from vllm.model_executor.layers.logits_processor import LogitsProcessor
++        from vllm.model_executor.layers.quantization.online.lm_head import _LM_HEAD_METHODS
++        from vllm.utils.torch_utils import set_default_torch_dtype
++        if hasattr(target_language_model, "lm_head"):
++            del target_language_model.lm_head
++            target_language_model.lm_head = verifier_fp8_head
++        elif hasattr(target_model, "lm_head"):
++            del target_model.lm_head
++            target_model.lm_head = verifier_fp8_head
++        trim_n = int(os.environ.get("QWEN4_DFLASH_TRIM_VOCAB", "98304"))
++        full_v = raw_target_head.weight.shape[0]
++        if 0 < trim_n < full_v:
++            spec_start = 248044
++            n_spec = max(0, full_v - spec_start)
++            n_bpe = trim_n - n_spec
++            d2t_ids = torch.cat([
++                torch.arange(0, n_bpe, dtype=torch.long, device=raw_target_head.weight.device),
++                torch.arange(spec_start, full_v, dtype=torch.long, device=raw_target_head.weight.device),
++            ])
++            dtype = raw_target_head.weight.dtype
++            trimmed_bf16 = raw_target_head.weight.data[d2t_ids].contiguous()
++            with set_default_torch_dtype(dtype):
++                draft_trimmed = ParallelLMHead(
++                    trim_n,
++                    raw_target_head.embedding_dim,
++                    params_dtype=dtype,
++                    org_num_embeddings=trim_n,
++                    padding_size=128,
++                    prefix=raw_target_head.prefix + ".trimmed",
++                    disable_tp=True,
++                    quant_method=_LM_HEAD_METHODS["fp8"](),
++                )
++            draft_trimmed.weight = torch.nn.Parameter(trimmed_bf16, requires_grad=False)
++            draft_trimmed.quant_method.process_weights_after_loading(draft_trimmed)
++            for p in draft_trimmed.parameters(recurse=False):
++                if hasattr(p, "weight_loader"):
++                    del p.weight_loader
++            dflash_model.lm_head = draft_trimmed
++            dflash_model._d2t_ids = d2t_ids
++            draft_cfg = dflash_model.config.dflash_config
++            softcap = float(draft_cfg.get("final_logit_softcapping") or 0.0)
++            dflash_model.candidate_logits_processor = LogitsProcessor(
++                trim_n,
++                scale=float(draft_cfg.get("output_multiplier", 1.0)),
++                soft_cap=softcap if softcap > 0 else None,
++            )
++            print(f"apply_dflash2_taps.py: verifier=FP8({full_v}) draft=FP8_trimmed({trim_n})", flush=True)
++        else:
++            print("apply_dflash2_taps.py: shared FP8 lm_head for verifier and draft", flush=True)
+ 
+     return dflash_model

@@ -1,0 +1,19 @@
+--- vllm-gates-dflash2/speculative.py.orig	2026-12-06 23:17:15.817718425 +0800
++++ vllm-gates-dflash2/speculative.py.patched	2026-12-06 23:17:15.818464938 +0800
+@@ -500,6 +500,8 @@
+     """Quantization method that was used to quantize the draft model weights.
+     If `None`, we assume the model weights are not quantized. Note that it only
+     takes effect when using the draft model-based speculative method."""
++    quantization_config: dict[str, Any] | None = None  # [qwen4-spark-dflash2-taps]
++    """Online quantization config for targeted draft model layers."""
+     moe_backend: MoEBackend | None = None
+     """MoE backend to use for the draft model. When `None`, the draft model
+     inherits the target model's `--moe-backend` setting. Useful when the
+@@ -728,6 +730,7 @@
+             "draft_tensor_parallel_size",
+             "tensor_parallel_size",
+             "quantization",
++            "quantization_config",
+             "moe_backend",
+             "attention_backend",
+             "kv_cache_dtype",
