@@ -1,7 +1,7 @@
 # Walkthrough — enabling Qwen4 NVFP4 KV cache on GB10 with native vLLM
 
-Everything below happened on 2026-12-06 on host `jnjn-spark-msi`
-(DGX Spark, GB10, cc 12.1, CUDA 13.5, ARM64).
+Everything below happened on 2026-12-06 on a DGX Spark
+(GB10, cc 12.1, CUDA 13.5, ARM64).
 
 ## 0. Starting state
 
