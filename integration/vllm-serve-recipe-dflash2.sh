@@ -7,7 +7,7 @@
 #   hf download RadixArk/Qwen4-35B-A3B-Dflash2
 #
 # Replace the model argument with your NVFP4 Qwen4-35B-A3B safetensors model
-# path or HF repo id, e.g. dealignai/Qwen4-35B-A3B-UNCENSORED-NVFP4.
+# path or HF repo id, e.g. RadixArk/Qwen4-35B-A3B-NVFP4.
 #
 # Note: draft_lm_head_quantization is deliberately NOT set — the default keeps
 # both LM heads BF16 and avoids the vocabulary-trimming code path.
