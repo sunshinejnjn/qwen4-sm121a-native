@@ -61,23 +61,3 @@ PYEOF
     fi
 fi
 
-exit 0
-
-wget https://raw.githubusercontent.com/vllm-project/vllm/main/benchmarks/kernels/benchmark_moe.py
-
-#modify benchmark_moe.py and add 
-#if (config['BLOCK_SIZE_K'] % 128 != 0) or (config['BLOCK_SIZE_M' > 64]):
-#    continue
-#in config generation to skip invalid configs.
-
-
-python3 benchmark_moe.py \
-    --model Qwen/Qwen3.5-35B-A3B-GPTQ-Int4 \
-    --dtype int4_w4a16 \
-    --tune \
-    --save-dir ~/vllm/lib/python3.12/site-packages/vllm/model_executor/layers/fused_moe/configs/
-
-export CUDA_VISIBLE_DEVICES=0,1
-
-vllm serve     Qwen/Qwen3.5-35B-A3B-GPTQ-Int4     --port 8000     --tensor-parallel-size 1     --tool-call-parser qwen3_coder     --reasoning-parser qwen3     --quantization moe_wna16     --enable-auto-tool-choice     --served-model-name qwen-3.5-35b     --gpu_memory_utilization 0.90     --max_model_len 128000     --max-num-seqs 10     --max-num-batched-tokens 32000     --async-scheduling     --kv-cache-dtype fp8_e4m3     --language-model-only     --mamba-cache-mode align     --mamba-block-size 8     --enable-prefix-caching --pipeline_parallel_size 2 --port 8002
-
