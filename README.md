@@ -115,6 +115,10 @@ full 1M context auto-fits.
   file-hash gates relaxed to notes, anchor checks remain fail-closed.
 - `vllm-gates-dflash2/` — pre/post copies and diffs of the six DFlash2-touched
   vLLM files (tag `v0.2-dflash2`).
+- `integration/` — reference copies: `setup_vllm.sh.reference` (auto-patch hook
+  for the vllm upgrade script) and validated `vllm serve` recipes
+  (`vllm-serve-recipe.sh` = MTP variant, `vllm-serve-recipe-dflash2.sh` =
+  DFlash2 variant).
 - `vllm-gates/*.orig` — pre-patch originals (vLLM `0.35.0rc1.dev318`,
   FlashInfer `0.7.6.post1`).
 - `vllm-gates/*.patched` — post-patch copies of the two vLLM files.
