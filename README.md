@@ -1,4 +1,18 @@
+---
+license: apache-2.0
+tags:
+- nvfp4
+- qwen4
+- dgx-spark
+- gb10
+- sm121a
+- vllm
+- flashinfer
+- kv-cache
+---
 # Qwen4 NVFP4 KV on DGX Spark / GB10 — native vLLM enablement
+
+> Canonical source: <https://github.com/sunshinejnjn/qwen4-sm121a-native> (this HuggingFace repo is a mirror).
 
 Full write-up of how we enabled the NVFP4 KV cache for Qwen4-35B-A3B (QSA attention)
 on an NVIDIA DGX Spark (GB10, compute capability 12.1 / SM121a) using a **native**
