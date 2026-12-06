@@ -132,12 +132,13 @@ Adds DFlash2 speculative decoding on top of the NVFP4 KV runtime:
    env (override with `VLLM_SITE`); four file-hash gates downgraded to notes
    (our vLLM build differs from the pinned Docker image) while all anchor
    checks remain fail-closed.
-2. Draft model: `RadixArk/Qwen4-35B-A3B-Dflash2` @ `cb9d9b21...` (0.75 GB,
-   no license on the card — download only, not redistributed).
+2. Draft model: download only `RadixArk/Qwen4-35B-A3B-Dflash2` (0.75 GB,
+   no license on the card — not redistributed). Recommended:
+   `hf download RadixArk/Qwen4-35B-A3B-Dflash2` (pinned revision
+   `cb9d9b21...` is what `main` currently points at).
 3. Service: `--speculative-config` switched from mtp to
-   `{"method":"dflash","num_speculative_tokens":3,
-   "draft_model":"<local draft path>",
-   "draft_sample_method":"probabilistic","rejection_sample_method":"block"}`.
+   `'{"method":"dflash","num_speculative_tokens":3,"model":"RadixArk/Qwen4-35B-A3B-Dflash2","draft_sample_method":"probabilistic","rejection_sample_method":"block"}'`
+   (vLLM resolves the model name from the HF cache; a local path also works).
    `draft_lm_head_quantization` deliberately NOT set (keeps both LM heads
    BF16, avoids vocab trimming).
 4. Rollback: tag `v0.1-nvfp4-mtp` (nvfp4 + MTP) or restore the `.pre.bak`
