@@ -143,3 +143,19 @@ Adds DFlash2 speculative decoding on top of the NVFP4 KV runtime:
    BF16, avoids vocab trimming).
 4. Rollback: tag `v0.1-nvfp4-mtp` (nvfp4 + MTP) or restore the `.pre.bak`
    copies; diffs in `vllm-gates-dflash2/`.
+
+## Integration with the vllm upgrade script (2026-12-06)
+
+`~/setup_vllm.sh` (the vllm/flashinfer upgrade script) now ends with an
+auto-patch step (reference copy: `integration/setup_vllm.sh.reference`):
+
+1. Clones or `git pull --ff-only` this repo if missing/stale.
+2. **Native-support detection**: if upstream flashinfer+vllm already register
+   `sm_121a` natively (build.json libraries + cake_jit capability map + qsa.py
+   gate), prints a NOTICE and skips patching entirely.
+3. Otherwise runs `apply.sh ~/vllm`, which is fully idempotent: already-patched
+   components print "already patched (idempotent no-op)" and are skipped.
+4. Patch failures only warn; they never break the upgrade script.
+
+Proven: full `apply.sh` rerun on a patched tree is a pure no-op
+(all components report already-patched, verify 8/8 OK, JIT smoke test OK).
