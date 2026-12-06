@@ -1,0 +1,17 @@
+--- vllm-gates/qsa_nvfp4.py.orig	2026-12-06 20:16:47.469119145 +0800
++++ vllm-gates/qsa_nvfp4.py.patched	2026-12-06 20:16:47.470979320 +0800
+@@ -401,7 +401,13 @@
+         output_gate=gate.reshape_as(q).contiguous(),
+         k_sf=k[..., data_dim:].view(torch.float8_e4m3fn),
+         v_sf=v[..., data_dim:].view(torch.float8_e4m3fn),
+-        backend="default",
++        # [qwen4-spark-sm121a] SM12x (GB10): default backend only supports major 8/9;
++        # route NVFP4 QSA to the cake kernels (patched for native sm_121a).
++        backend=(
++            "cake"
++            if current_platform.get_device_capability()[0] == 12
++            else "default"
++        ),
+     )
+ 
+ 
