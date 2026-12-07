@@ -18,8 +18,10 @@ Full write-up of how we enabled the NVFP4 KV cache for Qwen4-35B-A3B (QSA attent
 on an NVIDIA DGX Spark (GB10, compute capability 12.1 / SM121a) using a **native**
 vLLM + FlashInfer installation — no Docker, no patched wheel.
 
-Date: 2026-12-06. Hardware: DGX Spark (GB10). vLLM `0.35.0rc1.dev318+g281bfa5e3`,
-FlashInfer `0.7.6.post1`, CUDA toolkit 13.5, systemd service `vllm-qwen4.service`.
+Date: 2026-12-06 (initial enablement), updated 2026-12-08. Hardware: DGX Spark
+(GB10). Initial setup ran vLLM `0.35.0rc1.dev318+g281bfa5e3`; the current
+setup runs vLLM `0.35.0rc1.dev438+g3b3ffc977` (nightly), FlashInfer
+`0.7.6.post1`, CUDA toolkit 13.5, systemd service `vllm-qwen4.service`.
 
 ## Background
 
@@ -27,16 +29,24 @@ The repo [MhaWay/Qwen4-Hybrid-Spark](https://github.com/MhaWay/Qwen4-Hybrid-Spar
 packages a working NVFP4-KV + DFlash2 configuration for GB10, but distributes it as a
 Docker image with two patches. We wanted the same on our native venv (`~/vllm`).
 
-Two separate gaps had to be closed:
+Two separate gaps had to be closed (as of the initial vLLM `dev318`; note that
+recent nightlies have closed both natively — see "What was done" below):
 
 1. **FlashInfer side** — the experimental `cake_qsa_nvfp4` module (NVFP4 QSA sparse
    attention kernels) did not register compute capability `(12, 1)` / `sm_121a`, even
    though the local CUDA compiler supports `sm_121a` natively.
-2. **vLLM side** — native vLLM (unlike the repo's patched Docker image) hard-gates
-   QSA NVFP4 to compute-capability major 8/9/10 and routes NVFP4 QSA attention to
-   FlashInfer's *default* kernel, which itself rejects major > 9. On GB10 the service
-   crashed at model load: `NotImplementedError: QSA NVFP4 is not supported on
-   DeviceCapability(major=12, minor=1)`.
+2. **vLLM side** — native vLLM at the time (unlike the repo's patched Docker image)
+   hard-gated QSA NVFP4 to compute-capability major 8/9/10 and routed NVFP4 QSA
+   attention to FlashInfer's *default* kernel, which itself rejects major > 9. On
+   GB10 the service crashed at model load: `NotImplementedError: QSA NVFP4 is not
+   supported on DeviceCapability(major=12, minor=1)`.
+
+**Update (2026-12-08, vLLM nightly `dev438`):** upstream vLLM now allows the
+SM12x capability gate natively (`cap.major > 12` check) and routes NVFP4 QSA
+attention (device capability >= 110) to its own native triton path, so the
+cake backend and both gate edits are no longer needed. The only remaining
+runtime requirement is the `qwen4-dflash-plugin` plugin (`plugin/` here) for
+the DFlash2 hidden-state taps, config whitelist, and d2t remap.
 
 ## What was done
 
@@ -72,12 +82,32 @@ All 4 `sm_121a` modules compile (~50 s total) with the local CUDA 13.5 toolkit a
 load at runtime (`build_cuda_version() == 13050`). Compiled artifacts cached under
 `~/.cache/flashinfer/0.7.6.post1/121a/cached_ops/`.
 
-### Step 4 — Patch the two vLLM capability gates (our contribution)
+### Step 4 — Install the qwen4-dflash-plugin (current route)
 
-The repo never needed this because their Docker image runs a pre-patched vLLM. On
-native vLLM, `--kv-cache-dtype nvfp4` crashed at load. Two minimal edits
-(both marked `[qwen4-spark-sm121a]`, originals + patched copies kept in
-`vllm-gates/`):
+The two historical vLLM capability-gate edits (cake SM121a registration and NVFP4
+QSA triton routing) are covered natively by current vLLM nightlies — the pre/post
+copies lived in `vllm-gates/`, preserved in git history — so site-packages is no
+longer patched at all. The only runtime modification left is the plugin in
+`plugin/` (installed via `pip install -e plugin/`), which provides:
+
+1. `DFlash2DraftModelVocaTrimJ` architecture registration with vocab-remap
+   (draft logits mapped back to full target vocabulary via the checkpoint's `d2t`
+   table).
+2. Hidden-state taps injection for the DFlash2 draft (`target_layer_ids`
+   `[19, 23, 27, 31, 35]`).
+3. A config-hook whitelist entry so vLLM's Qwen4Exp config verify accepts the
+   `dflash` speculative method.
+
+See `plugin/README.md` for details and the exact draft/target setup.
+
+Then download the DFlash draft model (our NVFP4 + vocab-trimmed variant of
+`RadixArk/Qwen4-35B-A3B-Dflash2`; see "Our DFlash draft model" below):
+
+```
+hf download jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim
+```
+
+<details><summary>Historical record: the two gate edits (no longer needed)</summary>
 
 1. `vllm/models/qwen4_exp/nvidia/qsa.py` (~line 450): allow SM12x in the capability
    gate — `cap.major not in (8, 9, 10)` → `(8, 9, 10, 12)`.
@@ -90,7 +120,13 @@ allocation and PrimTS metadata build) were deliberately **not** changed: PrimTS
 kernels are SM100-family-only (tcgen05); on GB10 they are correctly skipped and the
 paged path (now routed to cake) is used instead.
 
+</details>
+
 ### Step 5 — Flip the service
+
+Use a validated serve recipe from `integration/` — for the DFlash2 setup:
+`integration/vllm-serve-recipe-dflash2.sh` (NVFP4 KV + dflash speculative
+config pointing at the HF draft repo above).
 
 `/etc/systemd/system/vllm-qwen4.service`: `--kv-cache-dtype fp8` → `nvfp4`.
 (One gotcha hit twice: the unit edit must be followed by `systemctl daemon-reload`
@@ -100,43 +136,100 @@ repo's configuration). MTP speculative decoding (2 tokens, index sharing) untouc
 Restarted, verified: engine healthy, zero errors, smoke test OK, ~14.5 GiB KV cache,
 full 1M context auto-fits.
 
+## Our DFlash draft model
+
+**[jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim](https://huggingface.co/jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim)**
+(HuggingFace). It is derived from the upstream draft checkpoint
+[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
+(Apache-2.0) with the following local modifications, made for native vLLM on
+GB10 with the 16 GiB memory budget:
+
+- **NVFP4 quantization of the draft transformer layers** (`W4A16_NVFP4`,
+  group_size 16, TensorRT ModelOpt mixed-precision) instead of upstream BF16;
+  the lm_head stays FP8 (per-channel-per-token, locally converted after the
+  vocab trim).
+- **Vocabulary trim**: 98304 / 248320 rows kept (base BPE tokens `[0, 98028)`
+  plus the trailing special-token block `[248044, 248320)`; the middle
+  `[98028, 248044)` block of 150016 ids is dropped).
+- **d2t mapping**: the checkpoint carries a `d2t` tensor (int64, length 98304,
+  strictly increasing, range `[0, 248319]`); upstream vLLM natively loads it as
+  `draft_id_to_target_id`, and the plugin performs the candidate remap at runtime.
+- **Architecture renamed** to `DFlash2DraftModelVocaTrimJ` so the trimmed
+  checkpoint can never be confused with a stock `DFlash2DraftModel` (stale
+  checkpoints fail closed with "arch not found").
+
+The idea of running a vocab-trimmed DFlash draft against the full target
+vocabulary — quantize, trim, remap via a draft-to-target table — comes from
+**Preston Logan's** work
+([prestonlogan/Qwen4-35B-Single-DGX-Spark](https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark),
+commit `2020f8c51f7de00775e4025660fffc49d3cfcbda`, unlicensed; see `NOTICE`).
+Our contribution is the NVFP4 quantization + FP8 lm_head + trim recipe and the
+runtime plugin (`plugin/`) that makes it work with stock nightly vLLM.
+
+### Measured throughput (2026-12-08)
+
+`vllm bench serve` against the live service on this machine (GB10):
+64 prompts, max concurrency 8, random dataset, input 512 / output 256 tokens,
+vLLM `0.35.0rc1.dev438+g3b3ffc977` with NVFP4 KV cache + DFlash2 speculative
+decoding (3 draft tokens, probabilistic draft / block rejection sampling):
+
+| Metric | Value |
+|---|---|
+| Output token throughput | 214.7 tok/s (peak 276.0) |
+| Total token throughput | 655.5 tok/s |
+| Request throughput | 0.83 req/s |
+| Mean TTFT | 404 ms (P99 785 ms) |
+| Mean TPOT | 35.4 ms |
+| Draft acceptance rate | 32.7% (mean acceptance length 1.98) |
+
+Note: the random-token dataset has low text predictability, so the acceptance
+rate is a lower bound; real-text acceptance is typically higher (upstream
+draft card reports AL 4.3–5.5 on code/reasoning benchmarks). These numbers
+reflect pipeline throughput headroom, not a typical chat workload.
+
+Download:
+
+```
+hf download jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim
+```
+
+(Requires the `qwen4-dflash-plugin` installed — see above — otherwise vLLM
+fails with "arch not found" for `DFlash2DraftModelVocaTrimJ`.)
+
 ## Repository contents
 
-- `patches/patch_sm121.py` — upstream SM121a CAKE NVFP4 patch (from
-  MhaWay/Qwen4-Hybrid-Spark, Apache-2.0; see `patches/UPSTREAM-PATCH-README.md`).
-- `patches/fetch_dflash2_taps.sh` — pinned-commit fetcher for the DFlash2 taps
-  patch (used since v0.2-dflash2).
-- `patches/apply_dflash2_taps.py` — DFlash2 taps patch, adapted from
-  **Preston Logan's** upstream
-  ([prestonlogan/Qwen4-35B-Single-DGX-Spark](https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark),
-  pinned commit `2020f8c`; upstream carries no license, so the original is
-  fetched at build time and only our adapted copy is shipped here). Local
-  adaptations: auto-detects the vllm package path (override: `VLLM_SITE`);
-  file-hash gates relaxed to notes, anchor checks remain fail-closed.
-- `vllm-gates-dflash2/` — pre/post copies and diffs of the six DFlash2-touched
-  vLLM files (tag `v0.2-dflash2`).
-- `integration/` — reference copies: `setup_vllm.sh.reference` (auto-patch hook
-  for the vllm upgrade script) and validated `vllm serve` recipes
-  (`vllm-serve-recipe.sh` = MTP variant, `vllm-serve-recipe-dflash2.sh` =
-  DFlash2 variant).
-- `vllm-gates/*.orig` — pre-patch originals (vLLM `0.35.0rc1.dev318`,
-  FlashInfer `0.7.6.post1`).
-- `vllm-gates/*.patched` — post-patch copies of the two vLLM files.
-- `docs/WALKTHROUGH.md` — the full step-by-step process write-up.
-- `apply.sh` — one-command re-application procedure (see below).
+- `apply.sh` — one-command detect-only support check (see below); modifies
+  nothing in site-packages.
+- `plugin/` — the `qwen4-dflash-plugin` vLLM plugin (vendored source; install
+  with `pip install -e plugin/`). Provides the Qwen4 hyper-connection taps,
+  the DFlash config whitelist, and the d2t candidate remap at runtime.
+- `integration/` — reference copies: `setup_vllm.sh.reference` (the vllm
+  upgrade script, which ends with the detect-only check) and validated
+  `vllm serve` recipes (`vllm-serve-recipe.sh` = MTP variant,
+  `vllm-serve-recipe-dflash2.sh` = DFlash2 variant).
+- `docs/WALKTHROUGH.md` — the full step-by-step process write-up (including
+  the historical patching procedure, kept for reference).
 
-## Re-applying after a vllm/flashinfer upgrade
+## After a vllm/flashinfer upgrade
 
-Both the FlashInfer patch and the two vLLM gate edits live inside `site-packages`
-and will be wiped by a package upgrade. Recovery procedure:
+Since 2026-12-08 no site-packages patching is needed: upstream vLLM allows the
+SM12x capability gate natively and routes NVFP4 QSA (capability >= 110) to its
+native triton path, and the DFlash2 support is provided at runtime by the
+`qwen4-dflash-plugin` vLLM plugin (`plugin/` here). After an upgrade:
 
-1. Reinstall/upgrade as usual.
-2. Re-fetch the `csrc/` sources from the matching upstream flashinfer tag and
-   verify SHA-256 against `build.json` (the wheel omits them).
-3. Run `patches/patch_sm121.py --flashinfer-root <cake_qsa_nvfp4 dir>`
-   (add `--check-only` to verify without modifying).
-4. Re-apply the two vLLM gate edits (diffs in `vllm-gates/`).
-5. JIT smoke test, then restart the service (with `daemon-reload`).
+1. Reinstall vllm as usual (`~/setup_vllm.sh` does this).
+2. If the venv was rebuilt from scratch, reinstall the plugin once:
+   `pip install -e <this repo>/plugin`.
+3. Run the detect-only check:
+
+```
+./apply.sh ~/vllm
+```
+
+It verifies the gate form, the triton routing, and the plugin installation (auto-installing
+the plugin from `plugin/` if missing).
+and fails closed with a clear message if a future update changes any of them
+(then check `models/qwen4_exp/nvidia/qsa.py` manually).
 
 ## Caveats
 
@@ -145,22 +238,24 @@ and will be wiped by a package upgrade. Recovery procedure:
   repo measured Tool-Eval 92/100 with it, but we should watch output quality.
 - Cake kernel results agree with the default implementation within test
   tolerances but are not bit-identical.
-- The vLLM gate edits are candidates for an upstream PR (small, and useful to
-  every GB10/SM12x user).
 
 ## License
 
 Apache-2.0 (see `LICENSE` and `NOTICE`). The basic idea — native SM121a NVFP4
-KV support via patched FlashInfer CAKE QSA kernels — comes from
+KV support — comes from
 [MhaWay/Qwen4-Hybrid-Spark](https://github.com/MhaWay/Qwen4-Hybrid-Spark)
 (Apache-2.0). This repo's contribution is the port to a native vLLM
-installation plus the two vLLM capability-gate edits.
+installation; the DFlash2 side is now provided at runtime by the plugin in
+`plugin/` (the taps mechanism reimplements Preston Logan's upstream patch,
+commit `2020f8c`, which carries no license — see `plugin/README.md`).
 
 ## Credits
 
 - [MhaWay/Qwen4-Hybrid-Spark](https://github.com/MhaWay/Qwen4-Hybrid-Spark) —
-  the basic approach (native SM121a NVFP4 KV via patched FlashInfer CAKE QSA)
-  and the `patch_sm121.py` script (Apache-2.0).
-- FlashInfer team — kernels (Apache-2.0); `csrc` sources from tag `v0.7.6.post1`.
+  the basic approach (native SM121a NVFP4 KV).
+- Preston Logan — the DFlash2 taps mechanism
+  ([prestonlogan/Qwen4-35B-Single-DGX-Spark](https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark),
+  commit `2020f8c`), reimplemented at runtime by `plugin/`.
+- FlashInfer team — kernels (Apache-2.0).
 - vLLM project — engine (Apache-2.0).
 - NVIDIA — GB10/SM121a platform.

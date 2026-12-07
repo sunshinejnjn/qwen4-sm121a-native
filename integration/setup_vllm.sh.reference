@@ -10,20 +10,22 @@ uv pip install -U numba numpy --index-url  https://repo.huaweicloud.com/reposito
 #uv pip install --pre torchaudio --index-url https://download.pytorch.org/whl/nightly/cu132
 
 # ============================================================================
-# Re-apply GB10/SM121a patches after a vllm/flashinfer update (idempotent).
-# - flashinfer: restore csrc sources (hash-verified) + register sm_121a CAKE
-#   NVFP4 kernels; skip with a notice if already patched or if upstream now
-#   supports it natively.
-# - vllm: QSA NVFP4 capability gate + cake backend routing; skip with a notice
-#   if already patched or natively supported.
-# - DFlash2 hidden-state taps: skip with a notice if already patched.
-# Patch scripts live in the qwen4-sm121a-native repo; clone/pull it first.
+# Verify GB10/SM121a NVFP4 support after a vllm/flashinfer update.
+# Detect-only: no site-packages patching anymore. All former patches are now
+# covered upstream or by the qwen4-dflash-plugin vLLM plugin:
+# - qsa.py capability gate: upstream allows SM12x natively.
+# - NVFP4 QSA attention: upstream routes capability >= 110 to the native
+#   triton path; the flashinfer cake backend is not needed.
+# - DFlash2 hidden-state taps: provided by qwen4-dflash-plugin
+#   (~/vllm-models/qwen4_dflash_plugin).
+# The repo's apply.sh runs these checks and fails closed with a clear message
+# if a future update changes any of them.
 # ============================================================================
 PATCH_REPO="$HOME/.openclaw/workspace/projects/qwen4-sm121a-native"
 if [ ! -d "$PATCH_REPO" ]; then
     echo "setup_vllm.sh: patch repo not found at $PATCH_REPO; cloning..."
     git clone https://github.com/sunshinejnjn/qwen4-sm121a-native "$PATCH_REPO" || {
-        echo "setup_vllm.sh: WARNING: could not clone patch repo; skipping patches"
+        echo "setup_vllm.sh: WARNING: could not clone patch repo; skipping checks"
     }
 fi
 if [ -d "$PATCH_REPO/.git" ]; then
@@ -31,33 +33,9 @@ if [ -d "$PATCH_REPO/.git" ]; then
 fi
 
 if [ -d "$PATCH_REPO" ]; then
-    # Detect whether the environment already supports our features natively
-    # (upstream vllm/flashinfer may have added SM121a support since v0.2).
-    NATIVE=$("$HOME/vllm/bin/python" - <<'PYEOF' 2>/dev/null || echo unknown
-import importlib.util, pathlib
-def find(pkg):
-    s = importlib.util.find_spec(pkg)
-    return pathlib.Path(next(iter(s.submodule_search_locations))) if s else None
-fi = find('flashinfer'); v = find('vllm')
-import json
-native_fi = False
-if fi:
-    d = json.load(open(fi / 'experimental' / 'cake_qsa_nvfp4' / 'build.json'))
-    native_fi = any(l.get('arch') == 'sm_121a' for l in d.get('libraries', []))
-    jit = (fi / 'experimental' / 'cake_qsa_nvfp4' / 'cake_jit.py').read_text()
-    native_fi = native_fi and '(12, 1)' in jit
-native_v = False
-if v:
-    q = (v / 'models' / 'qwen4_exp' / 'nvidia' / 'qsa.py').read_text()
-    native_v = 'cap.major not in (8, 9, 10, 12)' in q or 'cap.major not in (8, 9, 10, 11, 12)' in q
-print('yes' if (native_fi and native_v) else 'no')
-PYEOF
-)
-    if [ "$NATIVE" = "yes" ]; then
-        echo "setup_vllm.sh: NOTICE: upstream flashinfer+vllm already support SM121a NVFP4 natively - patches not needed, skipping."
-    else
-        echo "setup_vllm.sh: applying SM121a + DFlash2 patches (idempotent; already-patched parts are skipped)..."
-        bash "$PATCH_REPO/apply.sh" "$HOME/vllm" || echo "setup_vllm.sh: WARNING: patching failed - service may need manual attention (see output above)"
-    fi
+    echo "setup_vllm.sh: running SM121a NVFP4 support checks..."
+    bash "$PATCH_REPO/apply.sh" "$HOME/vllm" || echo "setup_vllm.sh: WARNING: support checks failed - service may need manual attention (see output above)"
 fi
+
+exit 0
 

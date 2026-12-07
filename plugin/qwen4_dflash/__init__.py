@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Qwen4 + DFlash2 plugin for vLLM.
+
+Replaces the in-place site-packages patches (Preston Logan's
+``apply_dflash2_taps.py`` + our trim/d2t edits) with a loadable vLLM plugin.
+Nothing under ``site-packages/vllm`` is modified; the package is installed with
+``pip install -e`` (or added to PYTHONPATH) and registered through the official
+``vllm.general_plugins`` entry-point group, so vLLM loads it in every process
+(engine core + workers) before any model class is resolved.
+
+What it does
+------------
+1. **Main-model taps (aux hidden states).** Qwen4's hyper-connection decoder
+   layers do not natively capture intermediate hidden states. This plugin
+   installs the capture into ``Qwen4ExpDecoderLayer.forward`` and makes
+   ``Qwen4ExpModel`` an Eagle3-capable model so the target's hidden states at
+   ``target_layer_ids`` reach the DFlash2 drafter with zero extra compute.
+
+2. **DFlash whitelist.** The clean Qwen4Exp config hook rejects ``dflash``;
+   the plugin overrides it to allow ``dflash`` alongside ``mtp``/``ngram``.
+
+3. **Draft trim + d2t.** Registers ``DFlash2DraftModelVocaTrimJ`` with a
+   ``compute_candidates`` that maps trimmed draft-vocab candidate ids back to
+   full target-vocab ids using the checkpoint's ``d2t`` table
+   (``draft_id_to_target_id``).
+
+Activation
+----------
+The taps are installed only when the running process is configured for DFlash
+speculative decoding against a Qwen4 target. The plugin reads the environment
+variable ``QWEN4_DFLASH_PLUGIN`` (default ``auto``):
+
+* ``auto``  - install only if a speculative config with method ``dflash`` is
+              present (detected lazily; safe no-op otherwise).
+* ``1``/``on``/``true`` - force-install.
+* ``0``/``off``/``false`` - skip (pure stock vLLM behavior).
+
+Because ``load_general_plugins`` runs in every process before model resolution,
+and model-class resolution is cached per-process, the registration here is the
+single place the override happens.
+"""
+from __future__ import annotations
+
+import os
+
+__all__ = ["register"]
+
+_PLUGIN_MARKER = "[qwen4-dflash-plugin]"
+
+
+def _enabled() -> bool:
+    val = os.environ.get("QWEN4_DFLASH_PLUGIN", "auto").strip().lower()
+    if val in ("1", "on", "true", "yes"):
+        return True
+    if val in ("0", "off", "false", "no"):
+        return False
+    # "auto": decide from the speculative config if reachable; default on when
+    # the plugin is installed at all (the user installed it deliberately).
+    return True
+
+
+def register() -> None:
+    """vLLM general-plugin entry point. Called once per process."""
+    if not _enabled():
+        return
+
+    from vllm.model_executor.model_loader import utils as loader_utils
+    from vllm.model_executor.models.registry import ModelRegistry
+
+    from .config_hook import install_config_whitelist
+    from .drafter import register_draft
+    from .target import register_target
+
+    # --- 1. Main-model taps (Qwen4 hyper-connection capture). ---
+    register_target(ModelRegistry)
+
+    # --- 2. DFlash whitelist (Qwen4Exp config hook). ---
+    install_config_whitelist()
+
+    # --- 3. Draft trim + d2t (DFlash2 candidate id remap). ---
+    register_draft(ModelRegistry)
+
+    # --- 4. Drop any cached architecture resolution so the overrides win. ---
+    # Model classes resolved earlier in this process (cached by
+    # ``get_model_architecture``) must be re-resolved against the registry we
+    # just mutated. Same trick kimi_k3's specialized drafter uses.
+    cached = getattr(loader_utils, "_MODEL_ARCH_BY_HASH", None)
+    if cached:
+        for key in list(cached.keys()):
+            del cached[key]

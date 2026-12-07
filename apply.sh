@@ -1,126 +1,84 @@
 #!/usr/bin/env bash
-# Re-apply the full SM121a NVFP4 enablement to a native vLLM venv.
+# Check SM121a NVFP4 support in a native vLLM venv. Site-packages is never
+# modified; the only mutation is (re)installing the qwen4-dflash-plugin from
+# this repo's ./plugin directory when it is missing (check 3). All former
+# patches are now covered:
+#   - qsa.py capability gate: upstream allows SM12x natively (cap.major > 12).
+#   - NVFP4 QSA attention: upstream routes SM12x (capability >= 110) to the
+#     native triton path, so the flashinfer cake backend is not needed.
+#   - DFlash2 hidden-state taps: provided at runtime by the qwen4-dflash-plugin
+#     vLLM plugin (vendored in ./plugin of this repo).
+# If a future vllm update changes any of these, the script fails closed with a
+# clear message instead of patching blindly.
 # Usage: ./apply.sh /path/to/venv   (e.g. ~/vllm)
-# Steps: verify versions -> restore csrc sources (hash-verified) -> patch
-#        flashinfer -> re-apply vLLM gate edits -> smoke test.
 set -euo pipefail
 
 VENV="${1:?usage: apply.sh /path/to/venv}"
 PY="$VENV/bin/python"
-FI_ROOT="$("$PY" -c "import importlib.util,pathlib; s=importlib.util.find_spec('flashinfer'); print(pathlib.Path(s.submodule_search_locations[0])/'experimental'/'cake_qsa_nvfp4')")"
-VLLM_ROOT="$("$PY" -c "import importlib.util,pathlib; s=importlib.util.find_spec('vllm'); print(pathlib.Path(s.submodule_search_locations[0]))")"
-HERE="$(cd "$(dirname "$0")" && pwd)"
 
 echo "== versions =="
 "$PY" -c "import vllm, flashinfer; print('vllm', vllm.__version__); print('flashinfer', flashinfer.__version__)"
-echo "flashinfer tree: $FI_ROOT"
-echo "vllm tree:       $VLLM_ROOT"
 
-echo "== step 1: restore csrc sources (hash-verified against build.json) =="
+echo "== check 1: qsa.py capability gate allows SM12x =="
 "$PY" - <<EOF
-import json, hashlib, urllib.request, os, sys
-R = "$FI_ROOT"
-d = json.load(open(R + '/build.json'))
-# pick the upstream tag matching the installed flashinfer version
-import flashinfer
-tag = "v" + flashinfer.__version__.split('+')[0]
-base = f"https://raw.githubusercontent.com/flashinfer-ai/flashinfer/{tag}/flashinfer/experimental/cake_qsa_nvfp4/"
-need = set()
-for lib in d['libraries']:
-    for src in lib.get('sources', []):
-        need.add(src)
-# verify declared hashes first
-for lib in d['libraries']:
-    for src, expected in lib.get('sha256', {}).items():
-        fn = src.split('/')[-1]
-        dest = os.path.join(R, 'csrc', fn)
-        if not os.path.exists(dest):
-            data = urllib.request.urlopen(base + src, timeout=60).read()
-            os.makedirs(R + '/csrc', exist_ok=True)
-            open(dest, 'wb').write(data)
-            got = hashlib.sha256(data).hexdigest()
-            print(('OK  ' if got == expected else 'MISMATCH ') + fn)
-            if got != expected:
-                sys.exit('hash mismatch - wrong upstream tag?')
-        else:
-            got = hashlib.sha256(open(dest,'rb').read()).hexdigest()
-            if got != expected:
-                sys.exit(f'hash mismatch for existing {fn}')
-# header
-hdr = os.path.join(R, 'csrc', 'cake_ffi_checks.h')
-if not os.path.exists(hdr):
-    data = urllib.request.urlopen(base + 'csrc/cake_ffi_checks.h', timeout=60).read()
-    os.makedirs(R + '/csrc', exist_ok=True)
-    open(hdr, 'wb').write(data)
-    print('OK   cake_ffi_checks.h')
-print('sources verified')
-EOF
-
-echo "== step 2: patch flashinfer (SM121a) =="
-"$PY" "$HERE/patches/patch_sm121.py" --flashinfer-root "$FI_ROOT"
-
-echo "== step 3: re-apply vLLM gate edits =="
-"$PY" - <<EOF
-import sys
-# edit 1: qsa.py capability gate
-p = "$VLLM_ROOT/models/qwen4_exp/nvidia/qsa.py"
-s = open(p).read()
-if "(8, 9, 10, 12)" in s:
-    print("qsa.py already patched")
+import sys, pathlib, importlib.util
+s = importlib.util.find_spec('vllm')
+p = pathlib.Path(next(iter(s.submodule_search_locations))) / 'models' / 'qwen4_exp' / 'nvidia' / 'qsa.py'
+src = p.read_text()
+if 'cap.major > 12' in src:
+    print('OK: qsa.py natively allows SM12x (cap.major > 12)')
+elif '(8, 9, 10, 12)' in src:
+    print('OK: qsa.py has the SM12x gate patch applied')
 else:
-    old = "            if cap is None or cap < (8, 9) or cap.major not in (8, 9, 10):"
-    new = ("            # [qwen4-spark-sm121a] allow SM12x (GB10 SM121a: flashinfer cake_qsa_nvfp4 is patched for sm_121a)\n"
-           "            if cap is None or cap < (8, 9) or cap.major not in (8, 9, 10, 12):")
-    if s.count(old) != 1:
-        sys.exit("qsa.py anchor not found - vllm version changed, see vllm-gates/*.diff")
-    open(p, 'w').write(s.replace(old, new))
-    print("qsa.py patched")
-# edit 2: qsa_nvfp4.py backend routing
-p = "$VLLM_ROOT/models/qwen4_exp/nvidia/ops/qsa_nvfp4.py"
-s = open(p).read()
-if '[qwen4-spark-sm121a]' in s:
-    print("qsa_nvfp4.py already patched")
-else:
-    old = """        k_sf=k[..., data_dim:].view(torch.float8_e4m3fn),
-        v_sf=v[..., data_dim:].view(torch.float8_e4m3fn),
-        backend="default",
-    )"""
-    new = """        k_sf=k[..., data_dim:].view(torch.float8_e4m3fn),
-        v_sf=v[..., data_dim:].view(torch.float8_e4m3fn),
-        # [qwen4-spark-sm121a] SM12x (GB10): default backend only supports major 8/9;
-        # route NVFP4 QSA to the cake kernels (patched for native sm_121a).
-        backend=(
-            "cake"
-            if current_platform.get_device_capability()[0] == 12
-            else "default"
-        ),
-    )"""
-    if s.count(old) != 1:
-        sys.exit("qsa_nvfp4.py anchor not found - vllm version changed, see vllm-gates/*.diff")
-    s = s.replace(old, new)
-    if 'from vllm.platforms import current_platform' not in s:
-        s = s.replace('import torch\n', 'import torch\nfrom vllm.platforms import current_platform\n', 1)
-    open(p, 'w').write(s)
-    print("qsa_nvfp4.py patched")
+    sys.exit('FAIL: qsa.py gate unrecognized - vllm version changed, '
+             'check models/qwen4_exp/nvidia/qsa.py manually')
 EOF
 
-echo "== step 4: syntax check =="
-"$PY" -c "import ast; [ast.parse(open(f).read()) for f in ['$VLLM_ROOT/models/qwen4_exp/nvidia/qsa.py', '$VLLM_ROOT/models/qwen4_exp/nvidia/ops/qsa_nvfp4.py']]; print('syntax OK')"
-
-echo "== step 5: JIT smoke test (compiles sm_121a modules if not cached) =="
+echo "== check 2: NVFP4 QSA routes to the native triton path on SM12x =="
 "$PY" - <<EOF
-import importlib
-cb = importlib.import_module('flashinfer.experimental.cake_qsa_nvfp4.cake_build')
-for s in cb.jit_specs('sm_121a'):
-    s.build()
-    print('built/loaded', s.name)
-print('SMOKE TEST OK')
+import sys, pathlib, importlib.util
+s = importlib.util.find_spec('vllm')
+root = pathlib.Path(next(iter(s.submodule_search_locations)))
+qsa = (root / 'models' / 'qwen4_exp' / 'nvidia' / 'qsa.py').read_text()
+if 'qsa_nvfp4_triton' in qsa and 'has_device_capability(110)' in qsa:
+    print('OK: NVFP4 QSA uses the native triton path for capability >= 110')
+else:
+    sys.exit('FAIL: NVFP4 QSA routing unrecognized - vllm version changed, '
+             'check models/qwen4_exp/nvidia/qsa.py manually')
+from vllm.platforms import current_platform
+current_platform.init()
+import torch
+cap = torch.cuda.get_device_capability()
+if not current_platform.has_device_capability(110):
+    sys.exit(f'FAIL: device capability {cap} would not take the triton path')
+print(f'OK: device capability {cap} takes the triton path')
 EOF
+
+echo "== check 3: qwen4-dflash-plugin installed (auto-install from ./plugin if missing) =="
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_DIR="$SCRIPT_DIR/plugin"
+if "$PY" -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('qwen4_dflash') else 1)" 2>/dev/null; then
+    echo "OK: qwen4_dflash plugin already installed"
+else
+    if [ ! -d "$PLUGIN_DIR" ]; then
+        echo "FAIL: qwen4_dflash plugin not installed and $PLUGIN_DIR not found" >&2
+        echo "      (run this script from the repo checkout, or install manually:" >&2
+        echo "        pip install -e <repo>/plugin)" >&2
+        exit 1
+    fi
+    echo "plugin missing - installing from $PLUGIN_DIR ..."
+    "$PY" -m pip install -e "$PLUGIN_DIR"
+    # Verify the import actually works (editable installs can silently fail
+    # when the package layout does not match the pyproject packages pattern).
+    if ! "$PY" -c "import qwen4_dflash" 2>/dev/null; then
+        echo "FAIL: pip reported success but 'import qwen4_dflash' fails -" >&2
+        echo "      check the plugin package layout in $PLUGIN_DIR" >&2
+        exit 1
+    fi
+    echo "OK: qwen4_dflash plugin installed from $PLUGIN_DIR and import verified"
+fi
 
 echo
-echo "Done. Now set --kv-cache-dtype nvfp4 in your service unit, then:"
-echo "  sudo systemctl daemon-reload && sudo systemctl restart <your-vllm-service>"
-
-echo "== step: DFlash2 taps (optional, dflash spec decoding) =="
-"$PY" "$HERE/patches/apply_dflash2_taps.py"
-echo "done. DFlash2 taps applied (idempotent; markers: [qwen4-spark-dflash2-taps])."
+echo "All checks passed - no site-packages patching needed."
+echo "Service config reminder: dflash requires --speculative-config with"
+echo "method=dflash and the draft checkpoint; KV cache uses --kv-cache-dtype nvfp4."

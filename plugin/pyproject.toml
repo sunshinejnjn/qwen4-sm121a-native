@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qwen4-dflash-plugin"
+version = "0.1.0"
+description = "vLLM plugin: Qwen4 hyper-connection taps + DFlash2 trim/d2t draft, without patching site-packages"
+requires-python = ">=3.12"
+dependencies = ["vllm"]
+
+[project.entry-points."vllm.general_plugins"]
+qwen4_dflash = "qwen4_dflash:register"
+
+[tool.setuptools.packages.find]
+include = ["qwen4_dflash*"]

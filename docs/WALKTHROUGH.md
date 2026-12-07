@@ -8,6 +8,8 @@ Everything below happened on 2026-12-06 on a DGX Spark
 - Service `vllm-qwen4.service` running `RadixArk/Qwen4-35B-A3B-NVFP4` with
   `--kv-cache-dtype fp8`, MTP speculative decoding (2 tokens), indexer KV fp8.
 - venv `~/vllm`: vLLM `0.35.0rc1.dev318+g281bfa5e3`, FlashInfer `0.7.6.post1`.
+  (Historical; the current setup runs nightly `0.35.0rc1.dev438+g3b3ffc977` —
+  see the plugin migration section at the end.)
 - Goal: NVFP4 KV cache natively (no Docker), per MhaWay/Qwen4-Hybrid-Spark.
 
 ## 1. Diagnosis
@@ -124,41 +126,46 @@ kernels**, MTP speculative decoding, indexer fp8 — all without Docker.
 
 Adds DFlash2 speculative decoding on top of the NVFP4 KV runtime:
 
-1. `patches/apply_dflash2_taps.py` — adapted from Preston Logan's
-   `apply_dflash2_taps.py` (pinned commit `2020f8c`, SHA-256 verified via
-   `patches/fetch_dflash2_taps.sh`; upstream carries no license, so we
-   fetch-not-vendor the original and ship only our adapted copy). Changes vs
-   upstream: SITE path auto-detects the vllm package of the running Python
-   env (override with `VLLM_SITE`); four file-hash gates downgraded to notes
-   (our vLLM build differs from the pinned Docker image) while all anchor
-   checks remain fail-closed.
-2. Draft model: download only `RadixArk/Qwen4-35B-A3B-Dflash2` (0.75 GB,
-   no license on the card — not redistributed). Recommended:
-   `hf download RadixArk/Qwen4-35B-A3B-Dflash2` (pinned revision
-   `cb9d9b21...` is what `main` currently points at).
-3. Service: `--speculative-config` switched from mtp to
-   `'{"method":"dflash","num_speculative_tokens":3,"model":"RadixArk/Qwen4-35B-A3B-Dflash2","draft_sample_method":"probabilistic","rejection_sample_method":"block"}'`
-   (vLLM resolves the model name from the HF cache; a local path also works).
-   `draft_lm_head_quantization` deliberately NOT set (keeps both LM heads
-   BF16, avoids vocab trimming).
-4. Rollback: tag `v0.1-nvfp4-mtp` (nvfp4 + MTP) or restore the `.pre.bak`
-   copies; diffs in `vllm-gates-dflash2/`.
+1. Draft model: download only `RadixArk/Qwen4-35B-A3B-Dflash2` (0.75 GB,
+   no license on the card — not redistributed).
+2. Service: `--speculative-config` switched from mtp to dflash
+   (method=dflash, 3 tokens, probabilistic/block sampling; vLLM resolves the
+   model name from the HF cache; a local path also works).
 
-## Integration with the vllm upgrade script (2026-12-06)
+## Plugin migration (2026-12-08)
 
-`~/setup_vllm.sh` (the vllm/flashinfer upgrade script) now ends with an
-auto-patch step (reference copy: `integration/setup_vllm.sh.reference`):
+The DFlash2 support no longer patches site-packages. It is now a vLLM plugin
+(`plugin/`, installed with `pip install -e`), registered through the official
+`vllm.general_plugins` entry point. It provides, at runtime and idempotently:
+
+1. **Qwen4 hyper-connection taps** — reimplements Preston Logan's upstream
+   patch (Qwen4-35B-Single-DGX-Spark, commit `2020f8c`; upstream carries no
+   license, so this is an independent runtime reimplementation, not a
+   vendored copy). Each override verifies its source anchors at install time
+   and fails loudly if a vLLM update changes them.
+2. **DFlash config whitelist** — allows `dflash` in the Qwen4Exp config hook
+   (upstream only allows `mtp`/`ngram`/`ngram_gpu`).
+3. **d2t candidate remap** — maps trimmed draft-vocab candidate ids back to
+   full target-vocab ids via the checkpoint's `d2t` table.
+
+The old in-place patch scripts (`patches/`, `vllm-gates/`,
+`vllm-gates-dflash2/`) were removed from the repo on 2026-12-08; their
+content is preserved in the git history.
+
+## Integration with the vllm upgrade script (updated 2026-12-08)
+
+`~/setup_vllm.sh` (the vllm/flashinfer upgrade script; reference copy:
+`integration/setup_vllm.sh.reference`) now ends with a **detect-only** step:
 
 1. Clones or `git pull --ff-only` this repo if missing/stale.
-2. **Native-support detection**: if upstream flashinfer+vllm already register
-   `sm_121a` natively (build.json libraries + cake_jit capability map + qsa.py
-   gate), prints a NOTICE and skips patching entirely.
-3. Otherwise runs `apply.sh ~/vllm`, which is fully idempotent: already-patched
-   components print "already patched (idempotent no-op)" and are skipped.
-4. Patch failures only warn; they never break the upgrade script.
+2. Runs `apply.sh ~/vllm`, which modifies nothing: it verifies the qsa.py
+   capability gate form, the NVFP4 triton routing + local device capability,
+   and that the plugin is installed. Failures fail closed with a clear message
+   and only warn; they never break the upgrade script.
 
-Proven: full `apply.sh` rerun on a patched tree is a pure no-op
-(all components report already-patched, verify 8/8 OK, JIT smoke test OK).
+Note: a vllm uninstall/reinstall does not affect the plugin (separate
+editable package); only a full venv rebuild requires reinstalling it once
+(`pip install -e plugin/`).
 
 ## Serve recipes (integration/)
 
