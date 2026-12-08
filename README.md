@@ -165,6 +165,10 @@ rows read per step from the checkpoint shards via mmap), use:
 --load-format safetensors
 ```
 
+With disk offload enabled, `--gpu_memory_utilization 0.33` is enough for the
+full 1M context — the freed table memory goes to the KV cache (validated on
+this 128 GB GB10; the production unit currently runs 0.32).
+
 Two gotchas, both hit and fixed in production:
 
 1. **Never mix dot-syntax and JSON for the same config.**
