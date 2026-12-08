@@ -14,6 +14,32 @@ tags:
 
 > Canonical source: <https://github.com/sunshinejnjn/qwen4-sm121a-native> (this HuggingFace repo is a mirror).
 
+## Models
+
+**Main model (this repo's derivative, NVFP4 + GDN-NVFP4, DGX Spark native vLLM):**
+
+**[jnjn/Qwen4-35B-A3B-UC-Spark-NVFP4-GDN-NVFP4](https://huggingface.co/jnjn/Qwen4-35B-A3B-UC-Spark-NVFP4-GDN-NVFP4)**
+(HuggingFace). Download with the HF CLI:
+
+```
+hf download jnjn/Qwen4-35B-A3B-UC-Spark-NVFP4-GDN-NVFP4
+```
+
+**Companion DFlash2 draft model (speculative decoding):**
+
+**[jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim](https://huggingface.co/jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim)**
+(HuggingFace). Download with the HF CLI:
+
+```
+hf download jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim
+```
+
+Both models are kept side by side under `~/models/` (e.g.
+`~/models/Qwen4-35B-A3B-UC-Spark-NVFP4-GDN-NVFP4` and
+`~/models/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim`); the systemd service
+`vllm-qwen4.service` points `--model` at the main model and
+`--speculative-config` at the draft model.
+
 Full write-up of how we enabled the NVFP4 KV cache for Qwen4-35B-A3B (QSA attention)
 on an NVIDIA DGX Spark (GB10, compute capability 12.1 / SM121a) using a **native**
 vLLM + FlashInfer installation — no Docker, no patched wheel.
