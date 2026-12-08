@@ -212,6 +212,26 @@ Two independent suites:
   `--perf-only` throughput sweep via llama-benchy (pp=2048, tg=128, context
   depths 0/4096/8192, concurrency 1–16, 3 runs/point)
 
+#### Full benchmark tables (`tool-eval-bench bench --seed 42 --trials 3 --perf`)
+
+All three configurations measured with full 69-scenario quality profile
+(3 trials each, temperature 0.0) and `--perf-only` throughput sweep
+(llama-benchy, pp=2048, tg=128, context depths 0/4096/8192, concurrency
+1–16, 3 runs/point). Complete results and methodology:
+[`BENCHMARK.md`](BENCHMARK.md).
+
+| Config | Quality (3 trials) | c1 tg (tok/s) | c16 tg (tok/s) | Notes |
+|---|---|---|---|---|
+| Baseline | 87.3 ± 1.5 (Pass@3 87%) | 61.5 | 172.1 | No speculative decoding |
+| MTP=2 | 87.3 ± 1.5 (Pass@3 87%) | 72.0 | 174.8 | Native MTP, 2 draft tokens |
+| DFlash2 | **94.3** (d0, spec=3) | **94.3** | **206.4** | Vocab-trimmed draft, probabilistic/block |
+
+Full per-scenario results, category variance, flaky detection, failure
+analysis and reliability metrics:
+[`BENCHMARK.md`](BENCHMARK.md).
+
+### Verdict
+
 #### `vllm bench serve` — output throughput & latency
 
 | Metric | Baseline | MTP=2 | DFlash2 (best run) |
