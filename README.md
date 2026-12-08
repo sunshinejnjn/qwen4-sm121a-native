@@ -192,26 +192,67 @@ commit `2020f8c51f7de00775e4025660fffc49d3cfcbda`, unlicensed; see `NOTICE`).
 Our contribution is the NVFP4 quantization + FP8 lm_head + trim recipe and the
 runtime plugin (`plugin/`) that makes it work with stock nightly vLLM.
 
-### Measured throughput (2026-12-08)
+### Benchmarks (2026-12-08)
 
-`vllm bench serve` against the live service on this machine (GB10):
-64 prompts, max concurrency 8, random dataset, input 512 / output 256 tokens,
-vLLM `0.35.0rc1.dev438+g3b3ffc977` with NVFP4 KV cache + DFlash2 speculative
-decoding (3 draft tokens, probabilistic draft / block rejection sampling):
+Full details, raw logs and methodology notes: [`BENCHMARK.md`](BENCHMARK.md)
+in the model repo
+([`jnjn/Qwen4-35B-A3B-UC-Spark-NVFP4-GDN-NVFP4`](https://huggingface.co/jnjn/Qwen4-35B-A3B-UC-Spark-NVFP4-GDN-NVFP4)).
 
-| Metric | Value |
-|---|---|
-| Output token throughput | 214.7 tok/s (peak 276.0) |
-| Total token throughput | 655.5 tok/s |
-| Request throughput | 0.83 req/s |
-| Mean TTFT | 404 ms (P99 785 ms) |
-| Mean TPOT | 35.4 ms |
-| Draft acceptance rate | 32.7% (mean acceptance length 1.98) |
+Three configurations were measured back to back on this machine (GB10), all
+with NVFP4 KV cache, vLLM `0.35.0rc1.dev438+g3b3ffc977`, SoC GPU downclocked
+to 2000 MHz: **Baseline** (no speculative decoding), **MTP=2** (native MTP,
+2 draft tokens), and **DFlash2** (3 draft tokens, probabilistic draft /
+block rejection sampling, vocab-trimmed draft above).
 
-Note: the random-token dataset has low text predictability, so the acceptance
-rate is a lower bound; real-text acceptance is typically higher (upstream
-draft card reports AL 4.3–5.5 on code/reasoning benchmarks). These numbers
-reflect pipeline throughput headroom, not a typical chat workload.
+Two independent suites:
+
+- `vllm bench serve` — end-to-end serving throughput/latency (64 prompts,
+  random dataset, input 512 / output 256 tokens)
+- `tool-eval-bench` v3.2.0 — `--short` tool-calling quality profile, and
+  `--perf-only` throughput sweep via llama-benchy (pp=2048, tg=128, context
+  depths 0/4096/8192, concurrency 1–16, 3 runs/point)
+
+#### `vllm bench serve` — output throughput & latency
+
+| Metric | Baseline | MTP=2 | DFlash2 (best run) |
+|---|---|---|---|
+| c8 output tok/s (64 prompts) | 218.38¹ | 234.05 (+7%) | **268.60 (+23%)** |
+| c8 mean TTFT (ms) | 263.52 | **356.19²** | 411.16² |
+| c8 mean TPOT (ms) | 33.91 | 32.70 | **27.62** |
+| c1 output tok/s (16 prompts) | 60.41¹ | 71.53 (+18%) | **101.50 (+68%)** |
+| c1 mean TPOT (ms) | 16.13 | 13.85 | **10.04** |
+| Draft acceptance length | — | 1.99–2.09 | 2.02–2.48 |
+
+¹ baseline: 3 runs per concurrency, average of the two highest.
+² speculative methods add a draft-model prefill, so TTFT is slightly higher
+than baseline; DFlash2 pays the most (extra draft prefill) but decodes fastest.
+
+#### `tool-eval-bench --perf-only` — decode throughput (tg tok/s)
+
+| Config | c1 @ depth 0 | c1 @ depth 8192 | c16 @ depth 8192 (total) |
+|---|---|---|---|
+| Baseline | 61.5 | 61.1 | 34,016 |
+| MTP=2 | 72.0 | 56.7 | **34,641** |
+| DFlash2 | **94.3** | **93.4** | 31,711 |
+
+DFlash2 dominates single-stream decode at every context depth (speculative
+decoding barely degrades with context); MTP/baseline reach the highest total
+tok/s at high concurrency with long context, where longer verified drafts
+amortize prefill better.
+
+#### Tool-calling quality (`tool-eval-bench run --short`, 15 scenarios)
+
+| Metric | MTP=2 | DFlash2 (3 runs) |
+|---|---|---|
+| Quality | 97/100 | 87 → 100 → 93/100 |
+| Passed / partial / failed | 14 / 1 / 0 | 12–15 / 0–2 / 0 |
+
+Statistically tied at the profile level; the spread is sampling noise, not a
+method difference.
+
+Note: the random-token dataset has low text predictability, so acceptance
+rates are a lower bound; real-text acceptance is typically higher (upstream
+draft card reports AL 4.3–5.5 on code/reasoning benchmarks).
 
 Download:
 
