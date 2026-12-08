@@ -154,6 +154,37 @@ Use a validated serve recipe from `integration/` — for the DFlash2 setup:
 `integration/vllm-serve-recipe-dflash2.sh` (NVFP4 KV + dflash speculative
 config pointing at the HF draft repo above).
 
+<details>
+<summary><b>SSD (disk) offload of the PLE/Engram table — validated 2026-12-08</b></summary>
+
+To keep the PLE n-gram embedding rows on disk (zero host/GPU table memory,
+rows read per step from the checkpoint shards via mmap), use:
+
+```
+--engram-config '{"disk_offload": true, "cpu_offload": false}'
+--load-format safetensors
+```
+
+Two gotchas, both hit and fixed in production:
+
+1. **Never mix dot-syntax and JSON for the same config.**
+   `--engram-config.cpu_offload false --engram-config '{"disk_offload": true}'`
+   parses to `disk_offload=False` **silently** — the dotted value wins and the
+   engine starts with the flag ignored, no error. Use one pure JSON object or
+   only dotted flags (`--engram-config.disk_offload true`).
+2. **`--load-format fastsafetensors` is incompatible with `disk_offload`.**
+   fastsafetensors copies weights into anonymous memory, but disk offload needs
+   file-backed mmap views of the safetensors shards. With fastsafetensors the
+   engine dies at startup:
+   `ValueError: PLE embedding shard 0 weight is not a file-backed view (anonymous)`.
+   Use `--load-format safetensors` instead (slower startup, mmap-backed shards).
+
+Verify it actually took effect with
+`journalctl -u <service> | grep "Resolved Engram"` — it must show
+`disk_offload=True`.
+
+</details>
+
 `/etc/systemd/system/vllm-qwen4.service`: `--kv-cache-dtype fp8` → `nvfp4`.
 (One gotcha hit twice: the unit edit must be followed by `systemctl daemon-reload`
 before restart, or the old unit is what runs.) Indexer KV stays `fp8` (matches the

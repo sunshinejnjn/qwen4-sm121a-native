@@ -11,6 +11,23 @@
 #
 # Note: draft_lm_head_quantization is deliberately NOT set — the service does
 # not use the quantized/trimmed lm_head path.
+#
+# --- SSD (disk) offload of the PLE/Engram table ---
+# To keep the PLE n-gram embedding rows on disk instead of allocating the
+# table in host memory, add:
+#     --engram-config '{"disk_offload": true, "cpu_offload": false}'
+# and switch the loader to the mmap-friendly format:
+#     --load-format safetensors
+# Two validated gotchas (2026-12-08):
+#   1. Do NOT mix dot-syntax and JSON for the same config, e.g.
+#      `--engram-config.cpu_offload false --engram-config '{"disk_offload": true}'`.
+#      The dot value silently wins and disk_offload ends up false with no error.
+#      Use one pure JSON object (as above) or only dotted flags.
+#   2. `--load-format fastsafetensors` copies weights into anonymous memory,
+#      but disk_offload requires file-backed mmap views of the safetensors
+#      shards; with fastsafetensors the engine fails at startup with
+#      "PLE embedding shard N weight is not a file-backed view (anonymous)".
+#      Use `--load-format safetensors` (slower startup, zero table memory).
 
 OMP_NUM_THREADS=4 MAX_JOBS=4 VLLM_USE_RUST_FRONTEND=1 vllm serve \
     [your_nvfp4_qwen4_35b_safetensors_model] \
