@@ -18,11 +18,11 @@ tags:
 
 **Main model (this repo's derivative, NVFP4 + BF16 GDN + NVFP4 out_proj, DGX Spark native vLLM):**
 
-**[jnjn/Qwen4-35B-A3B-Spark-UC-Spark-NVFP4](https://huggingface.co/jnjn/Qwen4-35B-A3B-Spark-UC-Spark-NVFP4)**
+**[jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4](https://huggingface.co/jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4)**
 (HuggingFace). Download with the HF CLI:
 
 ```
-hf download jnjn/Qwen4-35B-A3B-Spark-UC-Spark-NVFP4
+hf download jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4
 ```
 
 **Companion DFlash2 draft model (speculative decoding):**
@@ -35,7 +35,7 @@ hf download jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim
 ```
 
 Both models are kept side by side under `~/models/` (e.g.
-`~/models/Qwen4-35B-A3B-Spark-UC-Spark-NVFP4` and
+`~/models/Qwen4-35B-A3B-Spark-UC-NVFP4` and
 `~/models/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim`); the systemd service
 `vllm-qwen4.service` points `--model` at the main model and
 `--speculative-config` at the draft model.
@@ -231,7 +231,7 @@ runtime plugin (`plugin/`) that makes it work with stock nightly vLLM.
 
 Full details, raw logs and methodology notes: [`BENCHMARK.md`](BENCHMARK.md)
 in the model repo
-([`jnjn/Qwen4-35B-A3B-Spark-UC-Spark-NVFP4`](https://huggingface.co/jnjn/Qwen4-35B-A3B-Spark-UC-Spark-NVFP4)).
+([`jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4`](https://huggingface.co/jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4)).
 
 Three configurations were measured back to back on this machine (GB10), all
 with NVFP4 KV cache, vLLM `0.35.0rc1.dev438+g3b3ffc977`, SoC GPU downclocked
