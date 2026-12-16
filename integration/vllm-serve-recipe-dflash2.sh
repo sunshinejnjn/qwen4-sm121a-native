@@ -12,12 +12,14 @@
 # Note: draft_lm_head_quantization is deliberately NOT set — the service does
 # not use the quantized/trimmed lm_head path.
 #
-# --- SSD (disk) offload of the PLE/Engram table ---
-# To keep the PLE n-gram embedding rows on disk instead of allocating the
-# table in host memory, add:
+# --- SSD (disk) offload of the PLE/Engram table (enabled by default below) ---
+# The PLE n-gram embedding rows are kept on disk instead of allocating the
+# table in host memory, via:
 #     --engram-config '{"disk_offload": true, "cpu_offload": false}'
-# and switch the loader to the mmap-friendly format:
+# together with the mmap-friendly loader:
 #     --load-format safetensors
+# With disk offload enabled, --gpu_memory_utilization 0.33 is enough for the
+# full 1M context on a 128 GB GB10 (freed table memory goes to the KV cache).
 # Two validated gotchas (2026-12-08):
 #   1. Do NOT mix dot-syntax and JSON for the same config, e.g.
 #      `--engram-config.cpu_offload false --engram-config '{"disk_offload": true}'`.
@@ -32,20 +34,20 @@
 OMP_NUM_THREADS=4 MAX_JOBS=4 VLLM_USE_RUST_FRONTEND=1 vllm serve \
     [your_nvfp4_qwen4_35b_safetensors_model] \
     --port 8000 \
-    --load-format fastsafetensors \
+    --load-format safetensors \
     --tool-call-parser qwen4 \
     --reasoning-parser qwen4 \
     --enable-auto-tool-choice \
     --served-model-name qwen4-35b-a3b qwen4 qwen \
-    --gpu_memory_utilization 0.52 \
+    --gpu_memory_utilization 0.33 \
     --attention-config.indexer_kv_dtype fp8 \
     --kv-cache-dtype nvfp4 \
     --max_model_len auto \
     --max-num-seqs 32 \
-    --max-num-batched-tokens 4096 \
+    --max-num-batched-tokens 8192 \
     --trust-remote-code \
     --async-scheduling \
     --enable-prefix-caching \
     --enable-chunked-prefill \
-    --engram-config.cpu_offload false \
+    --engram-config '{"disk_offload": true, "cpu_offload": false}' \
     --speculative-config '{"method":"dflash","num_speculative_tokens":3,"model":"jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim","draft_sample_method":"probabilistic","rejection_sample_method":"block"}'
