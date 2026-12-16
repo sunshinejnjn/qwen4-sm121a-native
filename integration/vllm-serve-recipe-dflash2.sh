@@ -39,7 +39,7 @@ OMP_NUM_THREADS=4 MAX_JOBS=4 VLLM_USE_RUST_FRONTEND=1 vllm serve \
     --reasoning-parser qwen4 \
     --enable-auto-tool-choice \
     --served-model-name qwen4-35b-a3b qwen4 qwen \
-    --gpu_memory_utilization 0.33 \
+    --gpu_memory_utilization 0.35 \
     --attention-config.indexer_kv_dtype fp8 \
     --kv-cache-dtype nvfp4 \
     --max_model_len auto \
