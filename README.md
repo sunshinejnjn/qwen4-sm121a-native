@@ -74,6 +74,29 @@ cake backend and both gate edits are no longer needed. The only remaining
 runtime requirement is the `qwen4-dflash-plugin` plugin (`plugin/` here) for
 the DFlash2 hidden-state taps, config whitelist, and d2t remap.
 
+**Update (2026-12-23, vLLM nightly `dev617`):** two changes verified on the
+new vLLM:
+
+1. **The plugin is now content-adaptive.** The target-layer and config-whitelist
+   overrides probe vLLM's *content* at install time (native EagleModelMixin +
+   aux-hidden-state returns + `return_aux_hidden_state`; `dflash` in the config
+   hook) instead of pinning source anchors to one version: all checks pass →
+   logged no-ops; any fails → the legacy anchor-splice fallback runs. The
+   drafter/VocaTrim registration always loads. This survived the dev284 →
+   dev617 upgrade without edits (the old anchor-based target.py had crashed
+   the service in a restart loop). See `plugin/README.md`.
+2. **New vLLM requires `aux_hidden_state` in the draft config.** `method:
+   dflash` now fails at startup with `ValueError: ... requires the draft config
+   to set aux_hidden_state ('hc_mean' or 'hc_mix')` unless the draft config
+   carries the field. Fix without editing the draft checkpoint: add
+   `--hf-overrides '{"aux_hidden_state": "hc_mix"}'` to the serve command —
+   `_DRAFT_HF_OVERRIDE_KEYS` (vllm/config/speculative.py) forwards it into the
+   draft config. `hc_mix` matches the mixed single-stream input (`block_input`,
+   output of `attn_hc.mix()`) that the plugin's tap path captures at the tapped
+   layer; `hc_mean` is a different mean-reduced source tapped one layer later.
+   The serve recipes now include this flag: `integration/vllm-serve-recipe-dflash2.sh`
+   and the SU/SN/draft-model HF cards.
+
 ## What was done
 
 ### Step 1 — Restore missing CUDA sources (FlashInfer wheel gap)

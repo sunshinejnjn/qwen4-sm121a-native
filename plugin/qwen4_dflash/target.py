@@ -34,6 +34,7 @@ a loud error at registration instead of failing silently mid-decode.
 from __future__ import annotations
 
 import inspect
+import logging
 import textwrap
 
 from vllm.model_executor.models.interfaces import (
@@ -41,7 +42,54 @@ from vllm.model_executor.models.interfaces import (
     SupportsEagle3,
 )
 
+_log = logging.getLogger(__name__)
 _MARKER = "_qwen4_dflash_plugin_target"
+_PLUGIN_TAG = "[qwen4-dflash-plugin]"
+
+
+def _native_aux_support_present(q4) -> bool:
+    """Content-based feature detection (no version pinning).
+
+    Returns True when the *installed* vLLM already provides Qwen4Exp
+    aux-hidden-state (Eagle3 / dflash tap) support natively, i.e. the upstream
+    tap patch has been merged into vLLM itself. Newer vLLM builds merged it, so
+    this plugin's source-splicing would be redundant -- and its version-pinned
+    anchors would no longer match, crashing every process that loads the plugin.
+
+    We therefore probe the installed source/attributes rather than a version
+    string: if native support is present, ``register_target`` no-ops instead of
+    injecting. This keeps the plugin working across vLLM updates in both
+    directions (older vLLM -> splice anchors; newer/native vLLM -> skip).
+
+    Three independent signals, all required (conservative):
+      1. ``EagleModelMixin`` already in ``Qwen4ExpModel.__mro__``.
+      2. ``Qwen4ExpModel.forward`` already returns the aux tuple.
+      3. ``Qwen4ExpDecoderLayer.forward`` already accepts ``return_aux_hidden_state``.
+    """
+    exp_model = q4.Qwen4ExpModel
+    decoder_layer = q4.Qwen4ExpDecoderLayer
+
+    # 1. EagleModelMixin already mixed in upstream.
+    if not any(issubclass(b, EagleModelMixin) for b in exp_model.__mro__[1:]):
+        return False
+
+    # 2. model.forward already threads + returns aux_hidden_states.
+    try:
+        msrc = _source_of(exp_model.forward)
+    except Exception:
+        return False
+    if "return sample_hidden_states, aux_hidden_states" not in msrc:
+        return False
+
+    # 3. decoder layer already captures aux via return_aux_hidden_state.
+    try:
+        lsrc = _source_of(decoder_layer.forward)
+    except Exception:
+        return False
+    if "return_aux_hidden_state" not in lsrc:
+        return False
+
+    return True
 
 # --- Anchors in the clean Qwen4ExpDecoderLayer.forward (after dedent) -------
 # After textwrap.dedent, the method body is at 4-space indent.
@@ -79,6 +127,18 @@ def register_target(registry) -> None:  # noqa: ARG001 - registry kept for API s
     if getattr(q4, _MARKER, False):
         return
 
+    # Content-based detection: if the installed vLLM already provides aux
+    # hidden-state support natively, the injection below is redundant and its
+    # version-pinned anchors would no longer match. Skip (no-op) instead.
+    if _native_aux_support_present(q4):
+        _log.info(
+            "%s installed vLLM provides Qwen4Exp aux-hidden-state support "
+            "natively; skipping target tap injection (plugin no-op).",
+            _PLUGIN_TAG,
+        )
+        setattr(q4, _MARKER, True)
+        return
+
     exp_model = q4.Qwen4ExpModel
     decoder_layer = q4.Qwen4ExpDecoderLayer
     outer = q4.Qwen4ExpForConditionalGeneration
@@ -87,6 +147,11 @@ def register_target(registry) -> None:  # noqa: ARG001 - registry kept for API s
     _install_model_forward(exp_model)
     _install_interfaces(exp_model, outer)
 
+    _log.info(
+        "%s installed vLLM lacks native Qwen4Exp aux support; injecting "
+        "target taps via source anchors.",
+        _PLUGIN_TAG,
+    )
     setattr(q4, _MARKER, True)
 
 

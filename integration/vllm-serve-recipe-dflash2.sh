@@ -12,6 +12,15 @@
 # Note: draft_lm_head_quantization is deliberately NOT set — the service does
 # not use the quantized/trimmed lm_head path.
 #
+# New-vLLM requirement (dev617+, 2026-12-23): the dflash method now requires
+# the draft config to carry `aux_hidden_state` ('hc_mean' or 'hc_mix'), or the
+# engine fails at startup with a ValueError. The draft checkpoint's config.json
+# has no such field; pass --hf-overrides below — vLLM forwards it into the
+# draft config via _DRAFT_HF_OVERRIDE_KEYS (vllm/config/speculative.py).
+# hc_mix = the mixed single-stream attention input captured at the tapped
+# layer (the source the qwen4-dflash-plugin taps); hc_mean is a different
+# mean-reduced source tapped one layer later.
+#
 # --- SSD (disk) offload of the PLE/Engram table (enabled by default below) ---
 # The PLE n-gram embedding rows are kept on disk instead of allocating the
 # table in host memory, via:
@@ -50,4 +59,5 @@ OMP_NUM_THREADS=4 MAX_JOBS=4 VLLM_USE_RUST_FRONTEND=1 vllm serve \
     --enable-prefix-caching \
     --enable-chunked-prefill \
     --engram-config '{"disk_offload": true, "cpu_offload": false}' \
-    --speculative-config '{"method":"dflash","num_speculative_tokens":3,"model":"jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim","draft_sample_method":"probabilistic","rejection_sample_method":"block"}'
+    --speculative-config '{"method":"dflash","num_speculative_tokens":3,"model":"jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim","draft_sample_method":"probabilistic","rejection_sample_method":"block"}' \
+    --hf-overrides '{"aux_hidden_state": "hc_mix"}'

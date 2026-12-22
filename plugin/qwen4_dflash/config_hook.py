@@ -10,7 +10,30 @@ identical to Preston Logan's upstream patch (Qwen4-35B-Single-DGX-Spark, commit
 """
 from __future__ import annotations
 
+import inspect
+import logging
+
+_log = logging.getLogger(__name__)
 _MARKER = "_qwen4_dflash_plugin_config"
+_PLUGIN_TAG = "[qwen4-dflash-plugin]"
+
+
+def _native_dflash_whitelist_present(mod) -> bool:
+    """Content-based detection (no version pinning).
+
+    Returns True when the *installed* vLLM's Qwen4Exp config hook already allows
+    the ``dflash`` speculative method natively. Newer vLLM merged this, so the
+    plugin's override copy (which also drops newer native checks like ``dspark``)
+    would be a regression. Probe the installed source instead of a version string;
+    if native already allows dflash, ``install_config_whitelist`` no-ops.
+    """
+    try:
+        src = inspect.getsource(
+            mod.Qwen4ExpForConditionalGenerationConfig.verify_and_update_config
+        )
+    except Exception:
+        return False
+    return '"dflash"' in src or "'dflash'" in src
 
 
 def install_config_whitelist() -> None:
@@ -18,6 +41,18 @@ def install_config_whitelist() -> None:
     from vllm.model_executor.models import config as model_config_mod
 
     if getattr(model_config_mod, _MARKER, False):
+        return
+
+    # Content-based detection: if the installed config hook already allows
+    # dflash natively, the override below is redundant (and would drop newer
+    # native methods like dspark). Skip (no-op) instead.
+    if _native_dflash_whitelist_present(model_config_mod):
+        _log.info(
+            "%s installed vLLM already allows dflash natively; skipping config "
+            "whitelist override (plugin no-op).",
+            _PLUGIN_TAG,
+        )
+        setattr(model_config_mod, _MARKER, True)
         return
 
     cls = model_config_mod.Qwen4ExpForConditionalGenerationConfig
@@ -56,6 +91,7 @@ def install_config_whitelist() -> None:
             "ngram",
             "ngram_gpu",
             "dflash",  # [qwen4-dflash-plugin]
+            "extract_hidden_states",  # [qwen4-dflash-plugin] SpecForge hidden-state capture
         }:
             raise NotImplementedError(
                 "Qwen4Exp speculative decoding supports only its native MTP "
