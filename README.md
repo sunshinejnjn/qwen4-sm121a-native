@@ -6,13 +6,17 @@ tags:
 - dgx-spark
 - gb10
 - sm121a
+- sm75
+- rtx2080ti
 - vllm
 - flashinfer
 - kv-cache
 ---
-# Qwen4 NVFP4 KV on DGX Spark / GB10 — native vLLM enablement
+# Qwen4 native vLLM enablement — DGX Spark / GB10 (SM121a) + RTX 2080Ti (SM75)
 
 > Canonical source: <https://github.com/sunshinejnjn/qwen4-sm75-sm121a-native> (this HuggingFace repo is a mirror).
+>
+> **Hardware support:** this repo covers two validated targets. (1) **DGX Spark / GB10 (SM121a)**: NVFP4 KV cache via upstream vLLM + the `qwen4-sm75-dflashvocatrimj-plugin` (DFlash2 taps); the FlashInfer vendor patch is a gated no-op here. (2) **RTX 2080Ti / SM75 (Turing)**: runs Qwen4-35B-A3B under vLLM with AWQ W4A16 weights and the plugin-injected **FP8 per-token-head KV cache** (`--kv-cache-dtype fp8_per_token_head` + `QWEN4_QSA_PTH=on`) on top of the FlashInfer QSA native-kernel vendor patch — see `integration/vllm-serve-recipe-2080ti.sh` and `integration/setup_vllm-2080ti.sh.reference`. On SM80+ hardware the plugin gates are no-ops, so stock vLLM behavior is preserved by construction.
 
 ## Models
 
