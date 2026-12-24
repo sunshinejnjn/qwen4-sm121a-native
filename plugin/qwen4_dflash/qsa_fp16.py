@@ -187,6 +187,95 @@ def _require_arg(src: str, name: str, label: str) -> None:
         )
 
 
+# Namespace key under which _replace_method binds the real owner class object so
+# rewritten zero-arg super() calls resolve to it at call time.
+_SUPER_OWNER_VAR = "_qdf_plugin_super_owner"
+
+
+def _rewrite_bare_super(src: str, label: str) -> str:
+    """Rewrite bare ``super()`` calls to ``super(<owner>, <first_arg>)``.
+
+    Why: exec'd method source loses the ``__class__`` closure cell that the
+    compiler injects into methods defined inside a class body; zero-arg
+    ``super()`` reads that cell at call time and otherwise raises
+    ``RuntimeError: super(): __class__ cell not found`` (traceback shows
+    ``File "<string>"``). Rewriting to the explicit two-arg form bound to the
+    real owner class object yields identical MRO resolution (the method is
+    required to live in ``cls.__dict__``, so ``__class__`` == ``cls``).
+
+    Returns ``src`` unchanged when no bare ``super()`` is present (common).
+    Fails closed (raises -> caller rolls back) when a bare ``super()`` cannot
+    be rewritten safely: source is not exactly one function def, the method
+    has no positional arg to use as self/cls, or an offset-span check does not
+    match ``super()`` exactly (guards against col_offset ambiguity on non-ASCII
+    source). Only real ``super()`` Call-node spans are replaced -- never text
+    inside strings/comments/docstrings.
+    """
+    try:
+        tree = ast.parse(src)
+    except SyntaxError as exc:
+        raise RuntimeError(
+            f"{_TAG} {label}: cannot analyze source for super() rewrite: {exc}"
+        ) from exc
+
+    def _is_bare_super(node):
+        return (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "super"
+            and not node.args
+            and not node.keywords
+        )
+
+    sup_nodes = [n for n in ast.walk(tree) if _is_bare_super(n)]
+    if not sup_nodes:
+        return src
+
+    funcs = [
+        n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    if len(funcs) != 1:
+        raise RuntimeError(
+            f"{_TAG} {label}: bare super() present but expected exactly one "
+            f"function def for owner binding; got {len(funcs)}"
+        )
+    pos = list(funcs[0].args.posonlyargs) + list(funcs[0].args.args)
+    if not pos:
+        raise RuntimeError(
+            f"{_TAG} {label}: bare super() present but method has no positional "
+            "arg to bind as self/cls"
+        )
+    first_arg = pos[0].arg
+    if first_arg not in ("self", "cls"):
+        raise RuntimeError(
+            f"{_TAG} {label}: bare super() rewrite requires first arg "
+            f"self/cls; got {first_arg!r} (unexpected method shape -- e.g. "
+            "a staticmethod); failing closed instead of injecting wrong code"
+        )
+
+    # Offsets computed in UTF-8 bytes; every span verified to equal b"super()"
+    # so any col_offset ambiguity fails closed rather than corrupting source.
+    data = src.encode("utf-8")
+    line_starts = [0]
+    for line in data.split(b"\n"):
+        line_starts.append(line_starts[-1] + len(line) + 1)
+    repl = f"super({_SUPER_OWNER_VAR}, {first_arg})".encode("utf-8")
+    spans = []
+    for n in sup_nodes:
+        start = line_starts[n.lineno - 1] + n.col_offset
+        end = line_starts[n.end_lineno - 1] + n.end_col_offset
+        if data[start:end] != b"super()":
+            raise RuntimeError(
+                f"{_TAG} {label}: super() span verification failed at line "
+                f"{n.lineno}"
+            )
+        spans.append((start, end))
+    out = data
+    for start, end in sorted(spans, reverse=True):
+        out = out[:start] + repl + out[end:]
+    return out.decode("utf-8")
+
+
 def _replace_method(cls, method_name: str, transforms, label: str, scope_check=None):
     """Splice ``transforms`` into a method's source; replace it on the class.
 
@@ -204,8 +293,10 @@ def _replace_method(cls, method_name: str, transforms, label: str, scope_check=N
         src = _splice_once(src, old, new, label)
     if scope_check is not None:
         scope_check(src, label)
+    src = _rewrite_bare_super(src, label)
     _compile_check(src, label)
     namespace = dict(old_fn.__globals__)
+    namespace[_SUPER_OWNER_VAR] = cls
     exec(src, namespace)
     new_fn = namespace[method_name]
     # Keep the generated source on the function object: exec'd functions have
