@@ -1,0 +1,97 @@
+# ============================================================================
+# setup_vllm.sh — 215 (dl-215-32c-2080ti: 4090 SM89 + 3x 2080Ti SM75)
+# Upgrades vllm/transformers/numba-numpy, then:
+#   1. (re)installs the qwen4-sm75-dflashvocatrimj-plugin from the repo
+#   2. applies the flashinfer vendor patch (idempotent, with backup)
+#   3. runs SM75-targeted support checks (the repo's apply.sh is
+#      GB10/SM121a-specific and does NOT apply here)
+# Reference copy: integration/setup_vllm.sh.reference in the repo
+# (GB10 variant). Skip patch step with SKIP_FI_VENDOR_PATCH=1.
+# ============================================================================
+. ~/vllm-new/bin/activate
+export PATH="$HOME/.local/bin:$PATH"   # uv lives here; non-login shells miss it
+
+uv pip install --pre -U vllm "aiohttp<4" --torch-backend=auto --extra-index-url https://wheels.vllm.ai/nightly --index-url https://repo.huaweicloud.com/repository/pypi/simple
+uv pip install -U --pre transformers --index-url https://repo.huaweicloud.com/repository/pypi/simple
+uv pip install -U numba numpy --index-url https://repo.huaweicloud.com/repository/pypi/simple
+
+PY=$HOME/vllm-new/bin/python3
+
+# --- repo -------------------------------------------------------------------
+PATCH_REPO="$HOME/models/qwen4-sm75-sm121a-native"
+if [ ! -d "$PATCH_REPO/.git" ]; then
+    echo "setup_vllm.sh: cloning patch repo..."
+    git clone https://github.com/sunshinejnjn/qwen4-sm75-sm121a-native "$PATCH_REPO" || {
+        echo "setup_vllm.sh: WARNING: could not clone patch repo; skipping checks"
+    }
+fi
+if [ -d "$PATCH_REPO/.git" ]; then
+    git -C "$PATCH_REPO" pull --ff-only || echo "setup_vllm.sh: WARNING: patch repo pull failed; using local copy"
+fi
+
+# --- plugin (new name; remove old /tmp deploy if present) -------------------
+if "$PY" -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('qwen4_sm75_dflashvocatrimj') else 1)" 2>/dev/null; then
+    echo "setup_vllm.sh: plugin qwen4_sm75_dflashvocatrimj already installed"
+else
+    "$PY" -m pip uninstall -y qwen4-dflash-plugin qwen4-sm75-dflashvocatrimj-plugin >/dev/null 2>&1 || true
+    if [ -d "$PATCH_REPO/plugin" ]; then
+        "$PY" -m pip install -e "$PATCH_REPO/plugin" 2>&1 | tail -1
+        "$PY" -c "import qwen4_sm75_dflashvocatrimj" || {
+            echo "setup_vllm.sh: FAIL: plugin import broken after install"
+        }
+    else
+        echo "setup_vllm.sh: WARNING: repo plugin dir missing; plugin not (re)installed"
+    fi
+fi
+
+# --- flashinfer vendor patch (idempotent) -----------------------------------
+if [ "${SKIP_FI_VENDOR_PATCH:-0}" != "1" ] && [ -d "$PATCH_REPO/flashinfer-patch/patched" ]; then
+    FI_DIR=$("$PY" -c "import flashinfer, pathlib; print(pathlib.Path(flashinfer.__file__).parent)") || FI_DIR=""
+    if [ -n "$FI_DIR" ] && [ -d "$FI_DIR" ]; then
+        BK="$HOME/fi-vendor-backup-$(date +%Y%m%d)"
+        mkdir -p "$BK"
+        cd "$PATCH_REPO/flashinfer-patch/patched"
+        for f in $(find . -type f); do
+            rel=${f#./}
+            mkdir -p "$BK/$(dirname "$rel")"
+            [ -f "$FI_DIR/$rel" ] && [ ! -f "$BK/$rel" ] && cp "$FI_DIR/$rel" "$BK/$rel"
+            cp "$f" "$FI_DIR/$rel"
+        done
+        echo "setup_vllm.sh: flashinfer vendor patch applied to $FI_DIR (backup: $BK)"
+    else
+        echo "setup_vllm.sh: WARNING: could not locate flashinfer site-packages; vendor patch not applied"
+    fi
+fi
+
+# --- SM75-targeted support checks -------------------------------------------
+echo "== check 1: flashinfer native QSA arch support (7,5) =="
+"$PY" - <<'EOF' || echo "setup_vllm.sh: WARNING: check 1 failed"
+import sys
+from flashinfer.jit.qsa_native import qsa_native_arch_supported
+if qsa_native_arch_supported(7, 5):
+    print("OK: native QSA arch supported for (7,5)")
+else:
+    sys.exit("FAIL: native QSA arch NOT supported for (7,5)")
+EOF
+
+echo "== check 2: plugin injectors importable (SM75 path present) =="
+"$PY" - <<'EOF' || echo "setup_vllm.sh: WARNING: check 2 failed"
+import sys
+from qwen4_sm75_dflashvocatrimj import qsa_fp16, qsa_native_route, qsa_fp8_pth
+for m, fn in ((qsa_fp16, "install_qsa_fp16"), (qsa_native_route, "install_qsa_native_route"), (qsa_fp8_pth, "install_qsa_fp8_pth")):
+    assert hasattr(m, fn), f"{m.__name__} missing {fn}()"
+print("OK: fp16/native_route/fp8_pth injectors present")
+EOF
+
+echo "== check 3: vllm QSA modules importable =="
+"$PY" - <<'EOF' || echo "setup_vllm.sh: WARNING: check 3 failed"
+import sys
+from vllm.models.qwen4_exp.nvidia import model  # noqa: F401
+from vllm.models.qwen4_exp.nvidia import qsa    # noqa: F401
+print("OK: vllm QSA modules import")
+EOF
+
+echo
+echo "setup_vllm.sh: done. NOTE: running services keep their in-memory code;"
+echo "a service restart is required to pick up new vllm/plugin/patch versions."
+exit 0

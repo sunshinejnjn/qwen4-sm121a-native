@@ -349,9 +349,12 @@ fails with "arch not found" for `DFlash2DraftModelVocaTrimJ`.)
 - `plugin/` — the `qwen4-sm75-dflashvocatrimj-plugin` vLLM plugin (vendored source; install
   with `pip install -e plugin/`). Provides the Qwen4 hyper-connection taps,
   the DFlash config whitelist, and the d2t candidate remap at runtime.
-- `integration/` — reference copies: `setup_vllm.sh.reference` (the vllm
-  upgrade script; detect-only checks + idempotent flashinfer vendor-patch
-  application) and validated `vllm serve` recipes, split by hardware:
+- `integration/` — reference copies: `setup_vllm.sh.reference` (GB10/SM121a
+  vllm upgrade script; detect-only checks + idempotent flashinfer
+  vendor-patch application) and `setup_vllm-2080ti.sh.reference` (215/SM75
+  variant: plugin reinstall under the new name + vendor patch + SM75-targeted
+  checks; skips the GB10-specific apply.sh). Validated `vllm serve` recipes,
+  split by hardware:
   GB10/SM121a (`vllm-serve-recipe-gb10-mtp.sh` = MTP variant,
   `vllm-serve-recipe-gb10-dflash2.sh` = DFlash2 variant) and
   RTX 2080Ti/SM75 (`vllm-serve-recipe-2080ti.sh` = AWQ + fp8_per_token_head

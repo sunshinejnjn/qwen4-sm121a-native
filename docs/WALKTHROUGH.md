@@ -155,7 +155,10 @@ content is preserved in the git history.
 ## Integration with the vllm upgrade script (updated 2026-12-08)
 
 `~/setup_vllm.sh` (the vllm/flashinfer upgrade script; reference copy:
-`integration/setup_vllm.sh.reference`) now ends with three steps:
+`integration/setup_vllm.sh.reference` for GB10/SM121a, or
+`integration/setup_vllm-2080ti.sh.reference` for 215/SM75 hosts — the latter
+skips the GB10-specific apply.sh and runs SM75-targeted checks instead)
+now ends with three steps:
 
 1. Clones or `git pull --ff-only` this repo if missing/stale.
 2. Runs `apply.sh ~/vllm`, which modifies nothing in vLLM site-packages: it
