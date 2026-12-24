@@ -33,6 +33,12 @@ What is injected (all-or-nothing, rolled back on any failure):
   opt-in shared memory is below 96 KB (Turing); ``warmup_*`` gains an
   ``out_dtype`` parameter and warms the activation dtype. A new module-level
   ``has_small_shared_memory()`` helper is added.
+* ``ops/qsa_indexer.py``: ``_prefill_logits`` shrinks ``TILE_R``/``BLOCK_N``
+  from 32/64 to 16/32 on devices whose opt-in shared memory is below 96 KB
+  (Turing): there the stock tiles need 96 KB of shared memory and the kernel
+  fails to launch with ``triton.runtime.errors.OutOfResources``. Every SM80+
+  device reports at least 96 KB opt-in shared memory, so its tile selection
+  is unchanged.
 * ``model_executor/warmup/qwen4_exp_qsa_warmup.py``: passes ``out_dtype`` (the
   model dtype) to the two sparse-attention warmup call sites.
 
@@ -669,6 +675,42 @@ _SELECT_CONFIG_NEW = """    if is_fp8 and _is_sm80():
         BLOCK_N = 32
     num_tiles = triton.cdiv(num_columns, BLOCK_N)"""
 
+# --- ops/qsa_indexer.py: _prefill_logits small-shared-memory clamp ----------------
+
+_PREFILL_LOGITS_OLD = """    if current_platform.is_device_capability_family(100):
+        # tuned on GB300
+        if k_cache.dtype == torch.float8_e4m3fn:
+            TILE_R, STAGES, num_warps = 32, 2, 8
+        else:
+            TILE_R, STAGES, num_warps = 64, 2, 4
+    else:
+        # safe default for non-SM100 GPUs (fits in 99 KiB smem without spills)
+        TILE_R, STAGES, num_warps = 32, 2, 8
+    BLOCK_N = 64
+    K_TILES = 16"""
+
+_PREFILL_LOGITS_NEW = """    if current_platform.is_device_capability_family(100):
+        # tuned on GB300
+        if k_cache.dtype == torch.float8_e4m3fn:
+            TILE_R, STAGES, num_warps = 32, 2, 8
+        else:
+            TILE_R, STAGES, num_warps = 64, 2, 4
+    else:
+        # safe default for non-SM100 GPUs (fits in 99 KiB smem without spills)
+        TILE_R, STAGES, num_warps = 32, 2, 8
+    BLOCK_N = 64
+    K_TILES = 16
+    # [qwen4-dflash-plugin] Pre-Hopper GPUs (e.g. Turing sm_75) have 64 KB of
+    # shared memory per block; the tiles above need 96 KB there and the kernel
+    # fails to launch (triton OutOfResources). Shrink both tile dimensions so
+    # the kernel needs ~40 KB instead. The probe below is False on every SM80+
+    # device (all report >= 96 KB opt-in shared memory), so tile selection on
+    # newer hardware is unchanged.
+    from vllm.models.qwen4_exp.nvidia.ops.qsa import has_small_shared_memory
+
+    if has_small_shared_memory():
+        TILE_R, BLOCK_N = 16, 32"""
+
 # --- ops/qsa.py: warmup signature + dtype generalization --------------------------
 
 _WARMUP_SIG_OLD = """    compress_ratio: int,
@@ -820,6 +862,7 @@ def install_qsa_fp16() -> bool:
         from vllm.models.qwen4_exp.nvidia import qsa as qsa_mod
         from vllm.models.qwen4_exp.nvidia import qsa_indexer as indexer_mod
         from vllm.models.qwen4_exp.nvidia.ops import qsa as ops_qsa_mod
+        from vllm.models.qwen4_exp.nvidia.ops import qsa_indexer as ops_qsa_indexer_mod
     except Exception as exc:
         _log.warning(
             "%s could not import QSA modules (%s); skipping FP16 injection "
@@ -891,6 +934,9 @@ def install_qsa_fp16() -> bool:
         _run(_replace_module_function, ops_qsa_mod, "qsa_sparse_paged_attention", [(_FOLDING_HEAD_OLD, _FOLDING_HEAD_NEW), (_OUT_BUFFER_OLD, _OUT_BUFFER_NEW), (_FOLDING_TAIL_OLD, _FOLDING_TAIL_NEW)], "qsa_sparse_paged_attention dtype folding")
         _run(_replace_module_function, ops_qsa_mod, "_qsa_sparse_paged_splitk", [(_SPLITK_IS_FP8_OLD, _SPLITK_IS_FP8_NEW)], "_qsa_sparse_paged_splitk is_fp8")
         _run(_replace_module_function, ops_qsa_mod, "warmup_qsa_sparse_paged_attention", [(_WARMUP_SIG_OLD, _WARMUP_SIG_NEW), (_WARMUP_BACKFILL_OLD, _WARMUP_BACKFILL_NEW), (_WARMUP_Q_PTR_OLD, _WARMUP_Q_PTR_NEW), (_WARMUP_OUT_PTR_OLD, _WARMUP_OUT_PTR_NEW)], "warmup out_dtype generalization")
+
+        # --- ops/qsa_indexer.py: prefill logits smem clamp ---
+        _run(_replace_module_function, ops_qsa_indexer_mod, "_prefill_logits", [(_PREFILL_LOGITS_OLD, _PREFILL_LOGITS_NEW)], "_prefill_logits smem clamp")
 
         # --- caller warmup ---
         _run(_replace_module_function, warmup_mod, "qwen4_exp_qsa_triton_warmup", [(_CALLER_RUNNER_OLD, _CALLER_RUNNER_NEW), (_CALLER_SITE1_OLD, _CALLER_SITE1_NEW), (_CALLER_SITE2_OLD, _CALLER_SITE2_NEW)], "qwen4_exp_qsa_triton_warmup out_dtype wiring")
