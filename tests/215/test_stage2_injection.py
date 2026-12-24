@@ -42,8 +42,8 @@ print(f"device cap: {cap} ({torch.cuda.get_device_name(0)})")
 assert cap[0] == 7, "this test expects an SM75 device"
 
 # --- install both tiers -------------------------------------------------------
-import qwen4_dflash.qsa_fp16 as fp16mod  # noqa: E402
-import qwen4_dflash.qsa_fp8_pth as pthmod  # noqa: E402
+import qwen4_sm75_dflashvocatrimj.qsa_fp16 as fp16mod  # noqa: E402
+import qwen4_sm75_dflashvocatrimj.qsa_fp8_pth as pthmod  # noqa: E402
 
 fp16_ok = fp16mod.install_qsa_fp16()
 pth_ok = pthmod.install_qsa_fp8_pth()
@@ -153,7 +153,7 @@ print("\n--- writer check done ---\n")
 
 # --- S4 reader vs fp16 reference ---------------------------------------------
 from flashinfer.qsa_native import qsa_sparse_paged_attention as fi_native  # noqa: E402
-import qwen4_dflash.qsa_native_route as nr  # noqa: E402
+import qwen4_sm75_dflashvocatrimj.qsa_native_route as nr  # noqa: E402
 
 ROWS, Q_HEADS = 4, 16
 CR = 4

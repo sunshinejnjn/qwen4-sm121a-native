@@ -30,8 +30,8 @@ before_dtypes = list(qsa_mod.Qwen4ExpQSABackend.supported_dtypes)
 native = torch.float16 in before_dtypes
 
 rc = qf.install_qsa_fp16()
-injected = hasattr(ops_qsa.qsa_sparse_paged_attention, "__qwen4_dflash_plugin_source__")
-prefill_src = getattr(ops_qsa_indexer._prefill_logits, "__qwen4_dflash_plugin_source__", "")
+injected = hasattr(ops_qsa.qsa_sparse_paged_attention, "__qwen4_sm75_dflashvocatrimj_plugin_source__")
+prefill_src = getattr(ops_qsa_indexer._prefill_logits, "__qwen4_sm75_dflashvocatrimj_plugin_source__", "")
 prefill_clamped = "if has_small_shared_memory():" in prefill_src
 after_dtypes = list(qsa_mod.Qwen4ExpQSABackend.supported_dtypes)
 

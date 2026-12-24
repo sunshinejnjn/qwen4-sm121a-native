@@ -14,8 +14,8 @@ import inspect
 import logging
 
 _log = logging.getLogger(__name__)
-_MARKER = "_qwen4_dflash_plugin_config"
-_PLUGIN_TAG = "[qwen4-dflash-plugin]"
+_MARKER = "_qwen4_sm75_dflashvocatrimj_plugin_config"
+_PLUGIN_TAG = "[qwen4-sm75-dflashvocatrimj-plugin]"
 
 
 def _native_dflash_whitelist_present(mod) -> bool:
@@ -90,8 +90,8 @@ def install_config_whitelist() -> None:
             "mtp",
             "ngram",
             "ngram_gpu",
-            "dflash",  # [qwen4-dflash-plugin]
-            "extract_hidden_states",  # [qwen4-dflash-plugin] SpecForge hidden-state capture
+            "dflash",  # [qwen4-sm75-dflashvocatrimj-plugin]
+            "extract_hidden_states",  # [qwen4-sm75-dflashvocatrimj-plugin] SpecForge hidden-state capture
         }:
             raise NotImplementedError(
                 "Qwen4Exp speculative decoding supports only its native MTP "

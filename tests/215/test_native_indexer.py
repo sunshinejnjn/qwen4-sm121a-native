@@ -22,8 +22,8 @@ print(f"device cap: {cap} ({torch.cuda.get_device_name(0)})")
 assert cap[0] == 7, "test expects an SM75 device"
 
 import vllm.models.qwen4_exp.nvidia.ops.qsa_indexer as idx_mod
-import qwen4_dflash.qsa_fp16 as t1
-import qwen4_dflash.qsa_native_route as nr
+import qwen4_sm75_dflashvocatrimj.qsa_fp16 as t1
+import qwen4_sm75_dflashvocatrimj.qsa_native_route as nr
 
 assert t1.install_qsa_fp16(), "Tier 1 fp16 injection failed"
 decode_triton = idx_mod.qsa_select_paged_decode  # pre-native function object

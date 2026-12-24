@@ -1,4 +1,4 @@
-# qwen4-dflash-plugin
+# qwen4-sm75-dflashvocatrimj-plugin
 
 vLLM plugin providing DFlash2 speculative decoding support for Qwen4 on
 GB10/SM121a — **without patching site-packages**. Installed editable into the
@@ -63,7 +63,7 @@ runs in every process; each override checks a marker attribute first).
 ## Verify
 
 ```
-python -c "import qwen4_dflash; qwen4_dflash.register(); print('OK')"
+python -c "import qwen4_sm75_dflashvocatrimj; qwen4_sm75_dflashvocatrimj.register(); print('OK')"
 ```
 
 Then check the service actually uses it: dflash acceptance metrics

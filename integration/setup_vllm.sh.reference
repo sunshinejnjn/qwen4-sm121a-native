@@ -12,11 +12,11 @@ uv pip install -U numba numpy --index-url  https://repo.huaweicloud.com/reposito
 # ============================================================================
 # Verify GB10/SM121a NVFP4 support after a vllm/flashinfer update.
 # Detect-only for vLLM site-packages: all former vLLM patches are now
-# covered upstream or by the qwen4-dflash-plugin vLLM plugin:
+# covered upstream or by the qwen4-sm75-dflashvocatrimj-plugin vLLM plugin:
 # - qsa.py capability gate: upstream allows SM12x natively.
 # - NVFP4 QSA attention: upstream routes capability >= 110 to the native
 #   triton path; the flashinfer cake backend is not needed.
-# - DFlash2 hidden-state taps: provided by qwen4-dflash-plugin
+# - DFlash2 hidden-state taps: provided by qwen4-sm75-dflashvocatrimj-plugin
 #   (./plugin of this repo, pip install -e).
 # The repo's apply.sh runs these checks and fails closed with a clear message
 # if a future update changes any of them.
@@ -27,7 +27,7 @@ uv pip install -U numba numpy --index-url  https://repo.huaweicloud.com/reposito
 # default route), but it must be present for the plugin's FP16/pth paths to
 # work on SM75-class hosts sharing this repo.
 # ============================================================================
-PATCH_REPO="$HOME/models/qwen4-sm121a-native"
+PATCH_REPO="$HOME/models/qwen4-sm75-sm121a-native"
 if [ ! -d "$PATCH_REPO" ]; then
     echo "setup_vllm.sh: patch repo not found at $PATCH_REPO; cloning..."
     git clone https://github.com/sunshinejnjn/qwen4-sm121a-native "$PATCH_REPO" || {

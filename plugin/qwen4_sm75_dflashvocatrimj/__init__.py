@@ -52,7 +52,7 @@ import os
 
 __all__ = ["register"]
 
-_PLUGIN_MARKER = "[qwen4-dflash-plugin]"
+_PLUGIN_MARKER = "[qwen4-sm75-dflashvocatrimj-plugin]"
 
 
 def _enabled() -> bool:

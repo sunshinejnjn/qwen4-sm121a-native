@@ -43,8 +43,8 @@ positions = torch.full((ROWS,), 7, dtype=torch.int64, device=dev)
 out = torch.empty(ROWS, Q_HEADS, HEAD_DIM, dtype=torch.float16, device=dev)
 
 import vllm.models.qwen4_exp.nvidia.ops.qsa as ops_qsa
-import qwen4_dflash.qsa_fp16 as t1
-import qwen4_dflash.qsa_native_route as nr
+import qwen4_sm75_dflashvocatrimj.qsa_fp16 as t1
+import qwen4_sm75_dflashvocatrimj.qsa_native_route as nr
 
 assert t1.install_qsa_fp16(), "Tier 1 fp16 injection failed"
 triton_ref = ops_qsa.qsa_sparse_paged_attention  # pre-native-injection function object

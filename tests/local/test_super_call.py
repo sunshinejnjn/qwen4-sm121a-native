@@ -11,9 +11,9 @@ Runs under system python3 (no torch/vllm/GPU needed):
 """
 import sys
 
-sys.path.insert(0, "/home/jnjn/models/qwen4-sm121a-native/plugin")
+sys.path.insert(0, "/home/jnjn/models/qwen4-sm75-sm121a-native/plugin")
 
-from qwen4_dflash.qsa_fp16 import (
+from qwen4_sm75_dflashvocatrimj.qsa_fp16 import (
     _replace_method,
     _rewrite_bare_super,
     _SUPER_OWNER_VAR,

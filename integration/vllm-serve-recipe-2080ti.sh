@@ -5,7 +5,7 @@
 #
 # HARDWARE SCOPE: SM75 (compute capability 7.5). Requires the QSA FP16 stack:
 #   1. flashinfer vendor patch applied (see ../flashinfer-patch/README.md)
-#   2. qwen4-dflash-plugin installed (pip install -e ../plugin)
+#   2. qwen4-sm75-dflashvocatrimj-plugin installed (pip install -e ../plugin)
 #   3. Environment QWEN4_QSA_PTH=on (FP8 per-token-head KV cache; the plugin
 #      injects the native pth attention/indexer/writer path on SM75)
 # On SM80+ hardware this recipe's flags still work, but the plugin gates are

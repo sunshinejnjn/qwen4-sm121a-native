@@ -71,7 +71,7 @@ recent nightlies have closed both natively — see "What was done" below):
 SM12x capability gate natively (`cap.major > 12` check) and routes NVFP4 QSA
 attention (device capability >= 110) to its own native triton path, so the
 cake backend and both gate edits are no longer needed. The only remaining
-runtime requirement is the `qwen4-dflash-plugin` plugin (`plugin/` here) for
+runtime requirement is the `qwen4-sm75-dflashvocatrimj-plugin` plugin (`plugin/` here) for
 the DFlash2 hidden-state taps, config whitelist, and d2t remap.
 
 **Update (2026-12-23, vLLM nightly `dev617`):** two changes verified on the
@@ -131,7 +131,7 @@ All 4 `sm_121a` modules compile (~50 s total) with the local CUDA 13.5 toolkit a
 load at runtime (`build_cuda_version() == 13050`). Compiled artifacts cached under
 `~/.cache/flashinfer/0.7.6.post1/121a/cached_ops/`.
 
-### Step 4 — Install the qwen4-dflash-plugin (current route)
+### Step 4 — Install the qwen4-sm75-dflashvocatrimj-plugin (current route)
 
 The two historical vLLM capability-gate edits (cake SM121a registration and NVFP4
 QSA triton routing) are covered natively by current vLLM nightlies — the pre/post
@@ -339,14 +339,14 @@ Download:
 hf download jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim
 ```
 
-(Requires the `qwen4-dflash-plugin` installed — see above — otherwise vLLM
+(Requires the `qwen4-sm75-dflashvocatrimj-plugin` installed — see above — otherwise vLLM
 fails with "arch not found" for `DFlash2DraftModelVocaTrimJ`.)
 
 ## Repository contents
 
 - `apply.sh` — one-command detect-only support check (see below); modifies
   nothing in site-packages.
-- `plugin/` — the `qwen4-dflash-plugin` vLLM plugin (vendored source; install
+- `plugin/` — the `qwen4-sm75-dflashvocatrimj-plugin` vLLM plugin (vendored source; install
   with `pip install -e plugin/`). Provides the Qwen4 hyper-connection taps,
   the DFlash config whitelist, and the d2t candidate remap at runtime.
 - `integration/` — reference copies: `setup_vllm.sh.reference` (the vllm
@@ -364,7 +364,7 @@ fails with "arch not found" for `DFlash2DraftModelVocaTrimJ`.)
 Since 2026-12-08 no site-packages patching is needed: upstream vLLM allows the
 SM12x capability gate natively and routes NVFP4 QSA (capability >= 110) to its
 native triton path, and the DFlash2 support is provided at runtime by the
-`qwen4-dflash-plugin` vLLM plugin (`plugin/` here). After an upgrade:
+`qwen4-sm75-dflashvocatrimj-plugin` vLLM plugin (`plugin/` here). After an upgrade:
 
 1. Reinstall vllm as usual (`~/setup_vllm.sh` does this).
 2. If the venv was rebuilt from scratch, reinstall the plugin once:

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import torch
 
-_MARKER = "_qwen4_dflash_plugin_drafter"
+_MARKER = "_qwen4_sm75_dflashvocatrimj_plugin_drafter"
 
 
 def register_draft(registry) -> None:

@@ -15,7 +15,7 @@ This repo's own contributions are:
 - the port of that approach from a Docker image to a native vLLM venv,
   including restoring the `csrc/` CUDA sources missing from the flashinfer
   wheel (sourced from upstream flashinfer tag v0.7.6.post1, Apache-2.0);
-- the `qwen4-dflash-plugin` vLLM plugin (`plugin/`), which provides Qwen4
+- the `qwen4-sm75-dflashvocatrimj-plugin` vLLM plugin (`plugin/`), which provides Qwen4
   hyper-connection taps, the DFlash config whitelist, and the d2t candidate
   remap at runtime, without patching site-packages. The taps mechanism
   reimplements Preston Logan's upstream patch (Qwen4-35B-Single-DGX-Spark,

@@ -42,12 +42,12 @@ from vllm.models.qwen4_exp.nvidia.ops import qsa_indexer as ops_qsa_indexer
 
 import torch
 
-from qwen4_dflash.qsa_fp16 import install_qsa_fp16
+from qwen4_sm75_dflashvocatrimj.qsa_fp16 import install_qsa_fp16
 
 rc = install_qsa_fp16()
 check("injection installed (rc=True)", rc is True)
 
-src = getattr(ops_qsa_indexer._prefill_logits, "__qwen4_dflash_plugin_source__", "")
+src = getattr(ops_qsa_indexer._prefill_logits, "__qwen4_sm75_dflashvocatrimj_plugin_source__", "")
 check(
     "clamp present in injected _prefill_logits source",
     "if has_small_shared_memory():" in src and "TILE_R, BLOCK_N = 16, 32" in src,

@@ -74,7 +74,7 @@ import subprocess
 import textwrap
 
 _log = logging.getLogger(__name__)
-_TAG = "[qwen4-dflash-plugin]"
+_TAG = "[qwen4-sm75-dflashvocatrimj-plugin]"
 
 _INSTALLED = False
 
@@ -172,7 +172,7 @@ def _splice_once(source: str, old: str, new: str, label: str) -> str:
 
 def _compile_check(source: str, label: str) -> None:
     try:
-        compile(source, f"<qwen4-dflash-plugin:qsa_fp16:{label}>", "exec")
+        compile(source, f"<qwen4-sm75-dflashvocatrimj-plugin:qsa_fp16:{label}>", "exec")
     except SyntaxError as exc:
         raise RuntimeError(
             f"{_TAG} generated {label} does not compile: {exc}"
@@ -308,7 +308,7 @@ def _replace_method(cls, method_name: str, transforms, label: str, scope_check=N
     # Keep the generated source on the function object: exec'd functions have
     # no on-disk source for inspect.getsource, and this also lets anyone dump
     # what was injected when debugging.
-    new_fn.__qwen4_dflash_plugin_source__ = src
+    new_fn.__qwen4_sm75_dflashvocatrimj_plugin_source__ = src
     setattr(cls, method_name, new_fn)
 
     def undo():
@@ -335,7 +335,7 @@ def _replace_module_function(module, func_name: str, transforms, label: str):
     exec(src, module.__dict__)
     new_fn = getattr(module, func_name)
     # See _replace_method: exec'd functions have no on-disk source.
-    new_fn.__qwen4_dflash_plugin_source__ = src
+    new_fn.__qwen4_sm75_dflashvocatrimj_plugin_source__ = src
 
     def undo():
         setattr(module, func_name, old_fn)
@@ -449,7 +449,7 @@ _STORAGE_CHECK_NEW = """    if self.kv_cache_torch_dtype not in (
             "Qwen4Exp QSA requires FP16/BF16, FP8-e4m3, or NVFP4 (uint8) "
             "cache storage"
         )
-    # [qwen4-dflash-plugin] FP8/NVFP4 cache storage cannot pair with FP8 Q on
+    # [qwen4-sm75-dflashvocatrimj-plugin] FP8/NVFP4 cache storage cannot pair with FP8 Q on
     # QSA's Triton path below SM89 yet (the cache-write path assumes the
     # activation dtype there); fail early with an actionable message instead of
     # a cryptic kernel dtype mismatch later.
@@ -460,7 +460,7 @@ _STORAGE_CHECK_NEW = """    if self.kv_cache_torch_dtype not in (
             "Qwen4Exp QSA (FP16 plugin): FP8/NVFP4 KV cache requires SM89+; "
             "use --kv-cache-dtype auto or float16 on this GPU"
         )
-    # [qwen4-dflash-plugin] A non-FP8 cache must match the model activation
+    # [qwen4-sm75-dflashvocatrimj-plugin] A non-FP8 cache must match the model activation
     # dtype (the QSA kernel dots Q against the cache dtype directly).
     if self.kv_cache_torch_dtype in (torch.float16, torch.bfloat16) and (
         self.kv_cache_torch_dtype != model_config.dtype
@@ -480,7 +480,7 @@ _Q_DTYPE_OLD = """    # An FP8 cache takes FP8 Q with unit scale; BF16 and NVFP4
 
 _Q_DTYPE_NEW = """    # An FP8 cache takes FP8 Q with unit scale only on FP8 hardware; other
     # hardware, FP16/BF16 caches and NVFP4 keep the model activation dtype.
-    # [qwen4-dflash-plugin]
+    # [qwen4-sm75-dflashvocatrimj-plugin]
     self.q_dtype = (
         torch.float8_e4m3fn
         if self.kv_cache_dtype in ("fp8", "fp8_e4m3")
@@ -517,7 +517,7 @@ _INDEXER_KV_DTYPE_OLD = """    elif self.indexer_kv_dtype == "bf16":
 
 _INDEXER_KV_DTYPE_NEW = """    elif self.indexer_kv_dtype == "bf16":
         # Keep the compressed cache in the model's native activation dtype so
-        # the indexer Triton dots stay native there. [qwen4-dflash-plugin]
+        # the indexer Triton dots stay native there. [qwen4-sm75-dflashvocatrimj-plugin]
         indexer_dtype = vllm_config.model_config.dtype"""
 
 _RAW_KEY_CACHE_OLD = """    self.raw_key_cache = QSARawKeyCache(
@@ -575,7 +575,7 @@ _FOLDING_HEAD_OLD = """    is_fp8 = k_cache.dtype != torch.bfloat16
         softmax_scale = head_dim**-0.5
         output_scale = 1.0"""
 
-_FOLDING_HEAD_NEW = """    # [qwen4-dflash-plugin] FP16 caches are not FP8; only uint8/e4m3 caches
+_FOLDING_HEAD_NEW = """    # [qwen4-sm75-dflashvocatrimj-plugin] FP16 caches are not FP8; only uint8/e4m3 caches
     # take the dequant-scale path. The byte-cache folding itself moved below
     # (after the early-return / dispatch point) so FP16/BF16 Q can share byte
     # K/V caches.
@@ -601,14 +601,14 @@ _OUT_BUFFER_OLD = """    if out is None:
     assert out.stride(2) == 1"""
 
 _OUT_BUFFER_NEW = """    if out is None:
-        # [qwen4-dflash-plugin] Fall back to the gate's dtype (the model
+        # [qwen4-sm75-dflashvocatrimj-plugin] Fall back to the gate's dtype (the model
         # activation dtype); callers normally pass their own output buffer.
         out = torch.empty(q.shape, dtype=output_gate.dtype, device=q.device)
     if out.shape != q.shape:
         raise ValueError("QSA sparse output must match its query")
     assert out.dtype in (torch.bfloat16, torch.float16) and out.device == q.device
     assert out.dtype == output_gate.dtype
-    # [qwen4-dflash-plugin] Q, cache, output and gate must agree on at most one
+    # [qwen4-sm75-dflashvocatrimj-plugin] Q, cache, output and gate must agree on at most one
     # low-precision activation dtype (FP8 caches/Q carry their own scales and
     # are excluded here).
     low_precision = {
@@ -631,7 +631,7 @@ _FOLDING_TAIL_OLD = """    if not q.shape[0]:
 _FOLDING_TAIL_NEW = """    if not q.shape[0]:
         return out
 
-    # [qwen4-dflash-plugin] Byte-cache dequant folding. When Triton lacks
+    # [qwen4-sm75-dflashvocatrimj-plugin] Byte-cache dequant folding. When Triton lacks
     # fp8e4nv pointers, _maybe_dequant yields x * 2^-8 for raw-byte K and V:
     # fold 2^8 into both scales. FP8 Q stored as raw bytes adds another 2^8 to
     # the scores; FP16/BF16 Q (real values, not bytes) does not.
@@ -667,7 +667,7 @@ _SELECT_CONFIG_NEW = """    if is_fp8 and _is_sm80():
         # Wider tiles measured faster for the byte-decode path on A100;
         # unmeasured on sm_86, which keeps the table's tiles.
         BLOCK_N, num_warps = 128, 4
-    # [qwen4-dflash-plugin] Pre-Hopper GPUs (e.g. Turing sm_75, 64 KB of shared
+    # [qwen4-sm75-dflashvocatrimj-plugin] Pre-Hopper GPUs (e.g. Turing sm_75, 64 KB of shared
     # memory) cannot hold the BLOCK_N=64 tiles above; clamp to 32 so the kernel
     # fits. Every SM80+ device reports >= 96 KB opt-in shared memory and is
     # never clamped here.
@@ -700,7 +700,7 @@ _PREFILL_LOGITS_NEW = """    if current_platform.is_device_capability_family(100
         TILE_R, STAGES, num_warps = 32, 2, 8
     BLOCK_N = 64
     K_TILES = 16
-    # [qwen4-dflash-plugin] Pre-Hopper GPUs (e.g. Turing sm_75) have 64 KB of
+    # [qwen4-sm75-dflashvocatrimj-plugin] Pre-Hopper GPUs (e.g. Turing sm_75) have 64 KB of
     # shared memory per block; the tiles above need 96 KB there and the kernel
     # fails to launch (triton OutOfResources). Shrink both tile dimensions so
     # the kernel needs ~40 KB instead. The probe below is False on every SM80+
@@ -717,13 +717,13 @@ _WARMUP_SIG_OLD = """    compress_ratio: int,
 ) -> tuple[tuple[int | str, ...], ...]:"""
 
 _WARMUP_SIG_NEW = """    compress_ratio: int,
-    out_dtype: torch.dtype | None = None,  # [qwen4-dflash-plugin] model dtype
+    out_dtype: torch.dtype | None = None,  # [qwen4-sm75-dflashvocatrimj-plugin] model dtype
 ) -> tuple[tuple[int | str, ...], ...]:"""
 
 _WARMUP_BACKFILL_OLD = """    cache_dtype = fp8_dtype if is_fp8 else key_cache.dtype"""
 
 _WARMUP_BACKFILL_NEW = """    cache_dtype = fp8_dtype if is_fp8 else key_cache.dtype
-    # [qwen4-dflash-plugin] Warm the activation dtype callers use for Q and the
+    # [qwen4-sm75-dflashvocatrimj-plugin] Warm the activation dtype callers use for Q and the
     # output buffer (the model dtype on FP16 runs). Default BF16 keeps the
     # pre-plugin specialization when no dtype is supplied; e4m3 matches the
     # layer q_dtype rule for FP8 caches on FP8 hardware.
@@ -741,7 +741,7 @@ _WARMUP_Q_PTR_OLD = """    q_ptr = TritonWarmupTensor(
     )"""
 
 _WARMUP_Q_PTR_NEW = """    q_ptr = TritonWarmupTensor(
-        q_warm_dtype,  # [qwen4-dflash-plugin] layer q_dtype equivalent
+        q_warm_dtype,  # [qwen4-sm75-dflashvocatrimj-plugin] layer q_dtype equivalent
         shape=(num_rows, num_query_heads, head_dim),
     )"""
 
@@ -753,11 +753,11 @@ _WARMUP_OUT_PTR_OLD = """    output_ptr = TritonWarmupTensor(
         torch.bfloat16, shape=(num_rows, num_query_heads, head_dim)
     )"""
 
-_WARMUP_OUT_PTR_NEW = """    output_ptr = TritonWarmupTensor(  # [qwen4-dflash-plugin] activation dtype
+_WARMUP_OUT_PTR_NEW = """    output_ptr = TritonWarmupTensor(  # [qwen4-sm75-dflashvocatrimj-plugin] activation dtype
         out_dtype, shape=(num_rows, num_query_heads, head_dim)
     )
     # The output gate is mandatory at runtime; warm the gated specialization.
-    output_gate_ptr = TritonWarmupTensor(  # [qwen4-dflash-plugin] activation dtype
+    output_gate_ptr = TritonWarmupTensor(  # [qwen4-sm75-dflashvocatrimj-plugin] activation dtype
         out_dtype, shape=(num_rows, num_query_heads, head_dim)
     )"""
 
@@ -766,7 +766,7 @@ _WARMUP_OUT_PTR_NEW = """    output_ptr = TritonWarmupTensor(  # [qwen4-dflash-p
 _HAS_SMALL_SHARED_MEMORY_SRC = """
 
 def has_small_shared_memory() -> bool:
-    \"\"\"[qwen4-dflash-plugin] True when the current device's opt-in shared-
+    \"\"\"[qwen4-sm75-dflashvocatrimj-plugin] True when the current device's opt-in shared-
     memory-per-block budget is below the 96 KB Hopper baseline.
 
     Turing-class GPUs (sm_75) report 64 KB, which cannot hold the BLOCK_N=64
@@ -791,7 +791,7 @@ def has_small_shared_memory() -> bool:
 _CALLER_RUNNER_OLD = """    runner = worker.model_runner"""
 
 _CALLER_RUNNER_NEW = """    runner = worker.model_runner
-    # [qwen4-dflash-plugin] FP16 runs must warm the FP16 specializations; the
+    # [qwen4-sm75-dflashvocatrimj-plugin] FP16 runs must warm the FP16 specializations; the
     # warmup function and its call sites are injected atomically with this.
     out_dtype = worker.vllm_config.model_config.dtype"""
 
@@ -801,7 +801,7 @@ _CALLER_SITE1_OLD = """        block_topk=indexer.block_topk,
 
 _CALLER_SITE1_NEW = """        block_topk=indexer.block_topk,
         compress_ratio=indexer.compress_ratio,
-        out_dtype=out_dtype,  # [qwen4-dflash-plugin]
+        out_dtype=out_dtype,  # [qwen4-sm75-dflashvocatrimj-plugin]
     )"""
 
 _CALLER_SITE2_OLD = """            *hisparse_decode_paged_cache(owner),
@@ -814,7 +814,7 @@ _CALLER_SITE2_NEW = """            *hisparse_decode_paged_cache(owner),
             num_query_heads=owner.num_heads,
             block_topk=indexer.block_topk,
             compress_ratio=indexer.compress_ratio,
-            out_dtype=out_dtype,  # [qwen4-dflash-plugin]
+            out_dtype=out_dtype,  # [qwen4-sm75-dflashvocatrimj-plugin]
         )"""
 
 

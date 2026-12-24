@@ -36,7 +36,7 @@ import logging
 import os
 
 _LOG = logging.getLogger(__name__)
-_TAG = "[qwen4-dflash-plugin:qsa-pth]"
+_TAG = "[qwen4-sm75-dflashvocatrimj-plugin:qsa-pth]"
 
 _INSTALLED = False
 
@@ -446,7 +446,7 @@ def install_qsa_fp8_pth() -> bool:
         )
         native_gate = (
             "\n"
-            "    # [qwen4-dflash-plugin] FP8 per-token-head is served only by the\n"
+            "    # [qwen4-sm75-dflashvocatrimj-plugin] FP8 per-token-head is served only by the\n"
             "    # FlashInfer native QSA path; fail fast at construction if absent.\n"
             '    if self.kv_cache_dtype == "fp8_per_token_head":\n'
             "        try:\n"
@@ -584,7 +584,7 @@ def install_qsa_fp8_pth() -> bool:
                     "    if owner is None:\n"
                     "        return\n"
                     "    if owner.impl.is_pth:\n"
-                    "        # [qwen4-dflash-plugin] FP8 per-token-head main attention is\n"
+                    "        # [qwen4-sm75-dflashvocatrimj-plugin] FP8 per-token-head main attention is\n"
                     "        # served by FlashInfer native kernels; the Triton sparse-attention\n"
                     "        # warmup cannot compile against the pth slot layout (inline\n"
                     "        # per-token-head scales make the cache head size a non-power-of-\n"

@@ -41,7 +41,7 @@ block_table = torch.tensor([[0, 1, 2, 3, -1, -1, -1, -1]], dtype=torch.int32, de
 token_to_req = torch.zeros(ROWS, dtype=torch.int32, device=dev)
 positions = torch.full((ROWS,), 7, dtype=torch.int64, device=dev)
 
-import qwen4_dflash.qsa_native_route as nr
+import qwen4_sm75_dflashvocatrimj.qsa_native_route as nr
 
 logical = nr.expand_qsa_logical_indices(indices, positions, CR)
 

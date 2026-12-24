@@ -55,7 +55,7 @@ import os
 import torch
 
 _LOG = logging.getLogger(__name__)
-_TAG = "[qwen4-dflash-plugin:qsa-native]"
+_TAG = "[qwen4-sm75-dflashvocatrimj-plugin:qsa-native]"
 
 _INSTALLED = False
 _UNINSTALL: list = []  # list of (mod, attr_name, original); consumed by uninstall_qsa_native_route()

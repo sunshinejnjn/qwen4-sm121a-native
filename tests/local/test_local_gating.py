@@ -47,9 +47,9 @@ check("_qsa_native_eligible False on SM121a (fp16)",
 # --- plugin gating: auto must NOT inject on SM80+ ----------------------------
 from vllm.models.qwen4_exp.nvidia import model as _m  # noqa: F401,E402
 from vllm.models.qwen4_exp.nvidia import qsa as qsa_mod  # noqa: E402
-import qwen4_dflash.qsa_fp16 as fp16mod  # noqa: E402
-import qwen4_dflash.qsa_native_route as nrmod  # noqa: E402
-import qwen4_dflash.qsa_fp8_pth as pthmod  # noqa: E402
+import qwen4_sm75_dflashvocatrimj.qsa_fp16 as fp16mod  # noqa: E402
+import qwen4_sm75_dflashvocatrimj.qsa_native_route as nrmod  # noqa: E402
+import qwen4_sm75_dflashvocatrimj.qsa_fp8_pth as pthmod  # noqa: E402
 
 r1 = fp16mod.install_qsa_fp16()
 check("fp16 auto install -> True (healthy; no injection needed)", r1 is True and not fp16mod._INSTALLED)
@@ -61,8 +61,8 @@ check("fp8_pth auto install -> False (Tier1 absent)", r3 is False and not pthmod
 # stock classes must carry no plugin markers
 src_attn = inspect.getsource(qsa_mod.Qwen4ExpQSAAttention)
 src_impl = inspect.getsource(qsa_mod.Qwen4ExpQSAImpl)
-check("Attention source has no plugin marker", "[qwen4-dflash-plugin]" not in src_attn)
-check("Impl source has no plugin marker", "[qwen4-dflash-plugin]" not in src_impl)
+check("Attention source has no plugin marker", "[qwen4-sm75-dflashvocatrimj-plugin]" not in src_attn)
+check("Impl source has no plugin marker", "[qwen4-sm75-dflashvocatrimj-plugin]" not in src_impl)
 check("supported_dtypes unchanged (bf16 only)",
       torch.bfloat16 in qsa_mod.Qwen4ExpQSABackend.supported_dtypes
       and torch.float16 not in qsa_mod.Qwen4ExpQSABackend.supported_dtypes,

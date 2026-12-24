@@ -2,7 +2,7 @@
 # Validated vLLM serve recipe — DFlash2 speculative decoding variant
 # (HARDWARE: GB10 / SM121a only; for RTX 2080Ti/SM75 see
 # vllm-serve-recipe-2080ti.sh).
-# NVFP4 Qwen4-35B-A3B target on GB10/SM121a; requires the qwen4-dflash-plugin
+# NVFP4 Qwen4-35B-A3B target on GB10/SM121a; requires the qwen4-sm75-dflashvocatrimj-plugin
 # installed first: pip install -e <this repo>/plugin; verify with apply.sh).
 #
 # Draft model (our NVFP4 + vocab-trimmed variant of RadixArk/Qwen4-35B-A3B-Dflash2):
@@ -20,7 +20,7 @@
 # has no such field; pass --hf-overrides below — vLLM forwards it into the
 # draft config via _DRAFT_HF_OVERRIDE_KEYS (vllm/config/speculative.py).
 # hc_mix = the mixed single-stream attention input captured at the tapped
-# layer (the source the qwen4-dflash-plugin taps); hc_mean is a different
+# layer (the source the qwen4-sm75-dflashvocatrimj-plugin taps); hc_mean is a different
 # mean-reduced source tapped one layer later.
 #
 # --- SSD (disk) offload of the PLE/Engram table (enabled by default below) ---

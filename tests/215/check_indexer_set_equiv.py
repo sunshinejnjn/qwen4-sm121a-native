@@ -12,8 +12,8 @@ import torch
 
 dev = "cuda"
 import vllm.models.qwen4_exp.nvidia.ops.qsa_indexer as idx_mod
-import qwen4_dflash.qsa_fp16 as t1
-import qwen4_dflash.qsa_native_route as nr
+import qwen4_sm75_dflashvocatrimj.qsa_fp16 as t1
+import qwen4_sm75_dflashvocatrimj.qsa_native_route as nr
 from flashinfer import qsa_paged_mqa_logits
 
 assert t1.install_qsa_fp16()

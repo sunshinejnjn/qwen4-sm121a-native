@@ -1,4 +1,4 @@
-"""Test scenarios for qwen4_dflash.qsa_fp16 injection (run per-process)."""
+"""Test scenarios for qwen4_sm75_dflashvocatrimj.qsa_fp16 injection (run per-process)."""
 import os
 import sys
 
@@ -30,7 +30,7 @@ def _fn_source(fn):
     import inspect
     import textwrap
 
-    src = getattr(fn, "__qwen4_dflash_plugin_source__", None)
+    src = getattr(fn, "__qwen4_sm75_dflashvocatrimj_plugin_source__", None)
     if src is None:
         src = inspect.getsource(fn)
     return textwrap.dedent(src)
@@ -47,7 +47,7 @@ def scenario_auto_noop():
     before_impl_init = qsa_mod.Qwen4ExpQSAImpl.__dict__["__init__"]
     before_prefill = ops_qsa_indexer._prefill_logits
 
-    from qwen4_dflash.qsa_fp16 import install_qsa_fp16
+    from qwen4_sm75_dflashvocatrimj.qsa_fp16 import install_qsa_fp16
 
     rc = install_qsa_fp16()
     check("auto: returns True", rc is True)
@@ -60,7 +60,7 @@ def scenario_auto_noop():
 
 
 def scenario_off():
-    from qwen4_dflash.qsa_fp16 import install_qsa_fp16
+    from qwen4_sm75_dflashvocatrimj.qsa_fp16 import install_qsa_fp16
 
     rc = install_qsa_fp16()
     check("off: returns True", rc is True)
@@ -76,10 +76,10 @@ def scenario_force_install():
     model_mod, mtp_mod, qsa_mod, indexer_mod, ops_qsa, ops_qsa_indexer, warmup_mod = _import_qsa_modules()
 
     rc = None
-    import qwen4_dflash
+    import qwen4_sm75_dflashvocatrimj
 
     try:
-        qwen4_dflash.register()  # full plugin load path incl. DFlash taps
+        qwen4_sm75_dflashvocatrimj.register()  # full plugin load path incl. DFlash taps
         rc = "register-ok"
     except Exception as exc:  # noqa: BLE001
         rc = f"register-exception: {exc!r}"
@@ -152,7 +152,7 @@ def scenario_force_install():
     )
     check(
         "force: all replaced callables intact + source attached",
-        all(isinstance(fn, types.FunctionType) and hasattr(fn, "__qwen4_dflash_plugin_source__") for fn in replaced),
+        all(isinstance(fn, types.FunctionType) and hasattr(fn, "__qwen4_sm75_dflashvocatrimj_plugin_source__") for fn in replaced),
     )
 
 
@@ -160,7 +160,7 @@ def scenario_idempotent():
     import torch
 
     _, _, qsa_mod, _, ops_qsa, ops_qsa_indexer, _ = _import_qsa_modules()
-    from qwen4_dflash.qsa_fp16 import install_qsa_fp16
+    from qwen4_sm75_dflashvocatrimj.qsa_fp16 import install_qsa_fp16
 
     fn_before = qsa_mod.Qwen4ExpQSAImpl.__dict__["__init__"]
     op_before = ops_qsa.qsa_sparse_paged_attention
@@ -179,7 +179,7 @@ def scenario_idempotent():
 def scenario_rollback():
     """Corrupt one anchor constant -> install must fail, roll back fully."""
     _, _, qsa_mod, _, ops_qsa, ops_qsa_indexer, _ = _import_qsa_modules()
-    import qwen4_dflash.qsa_fp16 as qf
+    import qwen4_sm75_dflashvocatrimj.qsa_fp16 as qf
 
     backend = qsa_mod.Qwen4ExpQSABackend
     before_dtypes = backend.supported_dtypes
@@ -208,7 +208,7 @@ def scenario_native_probe():
     import torch
 
     _, _, qsa_mod, _, ops_qsa, ops_qsa_indexer, _ = _import_qsa_modules()
-    from qwen4_dflash.qsa_fp16 import install_qsa_fp16
+    from qwen4_sm75_dflashvocatrimj.qsa_fp16 import install_qsa_fp16
 
     backend = qsa_mod.Qwen4ExpQSABackend
     backend.supported_dtypes = [torch.bfloat16, torch.float16]  # fake native support

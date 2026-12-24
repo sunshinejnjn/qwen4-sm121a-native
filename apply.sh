@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Check SM121a NVFP4 support in a native vLLM venv. Site-packages is never
-# modified; the only mutation is (re)installing the qwen4-dflash-plugin from
+# modified; the only mutation is (re)installing the qwen4-sm75-dflashvocatrimj-plugin from
 # this repo's ./plugin directory when it is missing (check 3). All former
 # patches are now covered:
 #   - qsa.py capability gate: upstream allows SM12x natively (cap.major > 12).
 #   - NVFP4 QSA attention: upstream routes SM12x (capability >= 110) to the
 #     native triton path, so the flashinfer cake backend is not needed.
-#   - DFlash2 hidden-state taps: provided at runtime by the qwen4-dflash-plugin
+#   - DFlash2 hidden-state taps: provided at runtime by the qwen4-sm75-dflashvocatrimj-plugin
 #     vLLM plugin (vendored in ./plugin of this repo).
 # If a future vllm update changes any of these, the script fails closed with a
 # clear message instead of patching blindly.
@@ -54,14 +54,14 @@ if not current_platform.has_device_capability(110):
 print(f'OK: device capability {cap} takes the triton path')
 EOF
 
-echo "== check 3: qwen4-dflash-plugin installed (auto-install from ./plugin if missing) =="
+echo "== check 3: qwen4-sm75-dflashvocatrimj-plugin installed (auto-install from ./plugin if missing) =="
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_DIR="$SCRIPT_DIR/plugin"
-if "$PY" -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('qwen4_dflash') else 1)" 2>/dev/null; then
-    echo "OK: qwen4_dflash plugin already installed"
+if "$PY" -c "import importlib.util,sys; sys.exit(0 if importlib.util.find_spec('qwen4_sm75_dflashvocatrimj') else 1)" 2>/dev/null; then
+    echo "OK: qwen4_sm75_dflashvocatrimj plugin already installed"
 else
     if [ ! -d "$PLUGIN_DIR" ]; then
-        echo "FAIL: qwen4_dflash plugin not installed and $PLUGIN_DIR not found" >&2
+        echo "FAIL: qwen4_sm75_dflashvocatrimj plugin not installed and $PLUGIN_DIR not found" >&2
         echo "      (run this script from the repo checkout, or install manually:" >&2
         echo "        pip install -e <repo>/plugin)" >&2
         exit 1
@@ -70,12 +70,12 @@ else
     "$PY" -m pip install -e "$PLUGIN_DIR"
     # Verify the import actually works (editable installs can silently fail
     # when the package layout does not match the pyproject packages pattern).
-    if ! "$PY" -c "import qwen4_dflash" 2>/dev/null; then
-        echo "FAIL: pip reported success but 'import qwen4_dflash' fails -" >&2
+    if ! "$PY" -c "import qwen4_sm75_dflashvocatrimj" 2>/dev/null; then
+        echo "FAIL: pip reported success but 'import qwen4_sm75_dflashvocatrimj' fails -" >&2
         echo "      check the plugin package layout in $PLUGIN_DIR" >&2
         exit 1
     fi
-    echo "OK: qwen4_dflash plugin installed from $PLUGIN_DIR and import verified"
+    echo "OK: qwen4_sm75_dflashvocatrimj plugin installed from $PLUGIN_DIR and import verified"
 fi
 
 echo

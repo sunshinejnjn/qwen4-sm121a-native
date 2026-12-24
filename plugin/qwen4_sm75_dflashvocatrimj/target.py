@@ -43,8 +43,8 @@ from vllm.model_executor.models.interfaces import (
 )
 
 _log = logging.getLogger(__name__)
-_MARKER = "_qwen4_dflash_plugin_target"
-_PLUGIN_TAG = "[qwen4-dflash-plugin]"
+_MARKER = "_qwen4_sm75_dflashvocatrimj_plugin_target"
+_PLUGIN_TAG = "[qwen4-sm75-dflashvocatrimj-plugin]"
 
 
 def _native_aux_support_present(q4) -> bool:
@@ -170,7 +170,7 @@ def _splice_once(source: str, old: str, new: str, label: str) -> str:
     count = source.count(old)
     if count != 1:
         raise RuntimeError(
-            f"[qwen4-dflash-plugin] anchor check failed for {label}: "
+            f"[qwen4-sm75-dflashvocatrimj-plugin] anchor check failed for {label}: "
             f"expected 1 occurrence, found {count}. The installed vLLM "
             "differs from the version this plugin was written against; "
             "update the plugin anchors."
@@ -180,10 +180,10 @@ def _splice_once(source: str, old: str, new: str, label: str) -> str:
 
 def _compile_check(source: str, label: str) -> None:
     try:
-        compile(source, f"<qwen4-dflash-plugin:{label}>", "exec")
+        compile(source, f"<qwen4-sm75-dflashvocatrimj-plugin:{label}>", "exec")
     except SyntaxError as exc:
         raise RuntimeError(
-            f"[qwen4-dflash-plugin] generated {label} does not compile: {exc}"
+            f"[qwen4-sm75-dflashvocatrimj-plugin] generated {label} does not compile: {exc}"
         ) from exc
 
 
