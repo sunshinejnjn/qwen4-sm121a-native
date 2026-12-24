@@ -84,6 +84,40 @@ def register() -> None:
             _PLUGIN_MARKER,
         )
 
+    # --- 0b. Native (flashinfer #11017 / vllm #75455) routing for eligible calls. ---
+    # Installed via an in-memory wrapper on vllm's qsa_sparse_paged_attention -- no
+    # site-packages edits. The wrapper is gated per call (SM75 fp16 only), so installing
+    # it cannot change behavior on SM80+ hosts. Same fail-safe contract as above:
+    # any failure leaves the plugin loaded with stock QSA behavior.
+    try:
+        from .qsa_native_route import install_qsa_native_route
+
+        install_qsa_native_route()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "%s unexpected error in QSA native routing injection; continuing without it",
+            _PLUGIN_MARKER,
+        )
+
+    # --- 0c. FP8 per-token-head KV cache (vllm #75455 pth path) for pre-SM80 GPUs. ---
+    # Stacks on the FP16 injection above (requires it installed) and routes the pth
+    # KV cache through FlashInfer native QSA + the per-token-head writer. In-memory
+    # splicing only; no site-packages edits. Same fail-safe contract: any failure
+    # rolls back and leaves the Tier-1 FP16 path intact.
+    try:
+        from .qsa_fp8_pth import install_qsa_fp8_pth
+
+        install_qsa_fp8_pth()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "%s unexpected error in QSA FP8-pth injection; continuing without it",
+            _PLUGIN_MARKER,
+        )
+
     if not _enabled():
         return
 

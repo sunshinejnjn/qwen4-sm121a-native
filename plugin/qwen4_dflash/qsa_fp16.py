@@ -294,7 +294,21 @@ def _replace_method(cls, method_name: str, transforms, label: str, scope_check=N
             f"{cls.__name__} itself"
         )
     old_fn = cls.__dict__[method_name]
-    src = textwrap.dedent(inspect.getsource(old_fn))
+    try:
+        src = textwrap.dedent(inspect.getsource(old_fn))
+    except (OSError, TypeError):
+        # exec'd function (e.g. the output of a previous plugin tier): there is
+        # no on-disk source for inspect.getsource to read. Fall back to the
+        # generated source that _replace_method stashed on the function object
+        # so a later tier can splice on top of an earlier tier's result.
+        gen = getattr(old_fn, "__qwen4_dflash_plugin_source__", None)
+        if gen is None:
+            raise RuntimeError(
+                f"{_TAG} {label}: {cls.__name__}.{method_name} has no "
+                "inspectable source and no stashed generated source; cannot "
+                "splice on top of a previously exec'd method"
+            ) from None
+        src = gen
     for old, new in transforms:
         src = _splice_once(src, old, new, label)
     if scope_check is not None:
@@ -328,7 +342,20 @@ def _replace_module_function(module, func_name: str, transforms, label: str):
     if not hasattr(module, func_name):
         raise RuntimeError(f"{_TAG} {label}: {module.__name__}.{func_name} not found")
     old_fn = getattr(module, func_name)
-    src = textwrap.dedent(inspect.getsource(old_fn))
+    try:
+        src = textwrap.dedent(inspect.getsource(old_fn))
+    except (OSError, TypeError):
+        # Same fallback as _replace_method: an exec'd function (e.g. the output
+        # of a previous plugin tier) has no on-disk source; use the generated
+        # source stashed on the function object so later tiers can splice on top.
+        gen = getattr(old_fn, "__qwen4_dflash_plugin_source__", None)
+        if gen is None:
+            raise RuntimeError(
+                f"{_TAG} {label}: {module.__name__}.{func_name} has no "
+                "inspectable source and no stashed generated source; cannot "
+                "splice on top of a previously exec'd function"
+            ) from None
+        src = gen
     for old, new in transforms:
         src = _splice_once(src, old, new, label)
     _compile_check(src, label)
