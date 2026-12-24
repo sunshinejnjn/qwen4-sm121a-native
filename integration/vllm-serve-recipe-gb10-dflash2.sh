@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Validated vLLM serve recipe — DFlash2 speculative decoding variant
-# (NVFP4 Qwen4-35B-A3B target on GB10/SM121a; requires the qwen4-dflash-plugin
+# (HARDWARE: GB10 / SM121a only; for RTX 2080Ti/SM75 see
+# vllm-serve-recipe-2080ti.sh).
+# NVFP4 Qwen4-35B-A3B target on GB10/SM121a; requires the qwen4-dflash-plugin
 # installed first: pip install -e <this repo>/plugin; verify with apply.sh).
 #
 # Draft model (our NVFP4 + vocab-trimmed variant of RadixArk/Qwen4-35B-A3B-Dflash2):

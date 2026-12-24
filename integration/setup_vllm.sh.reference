@@ -11,17 +11,23 @@ uv pip install -U numba numpy --index-url  https://repo.huaweicloud.com/reposito
 
 # ============================================================================
 # Verify GB10/SM121a NVFP4 support after a vllm/flashinfer update.
-# Detect-only: no site-packages patching anymore. All former patches are now
+# Detect-only for vLLM site-packages: all former vLLM patches are now
 # covered upstream or by the qwen4-dflash-plugin vLLM plugin:
 # - qsa.py capability gate: upstream allows SM12x natively.
 # - NVFP4 QSA attention: upstream routes capability >= 110 to the native
 #   triton path; the flashinfer cake backend is not needed.
 # - DFlash2 hidden-state taps: provided by qwen4-dflash-plugin
-#   (~/vllm-models/qwen4_dflash_plugin).
+#   (./plugin of this repo, pip install -e).
 # The repo's apply.sh runs these checks and fails closed with a clear message
 # if a future update changes any of them.
+#
+# EXCEPTION - flashinfer vendor patch (applied below): the QSA FP16 native
+# kernels (flashinfer PR #11017 derivative) live in ./flashinfer-patch/ of
+# this repo. On SM121a the patch is a gated no-op (arch gate keeps the
+# default route), but it must be present for the plugin's FP16/pth paths to
+# work on SM75-class hosts sharing this repo.
 # ============================================================================
-PATCH_REPO="$HOME/.openclaw/workspace/projects/qwen4-sm121a-native"
+PATCH_REPO="$HOME/models/qwen4-sm121a-native"
 if [ ! -d "$PATCH_REPO" ]; then
     echo "setup_vllm.sh: patch repo not found at $PATCH_REPO; cloning..."
     git clone https://github.com/sunshinejnjn/qwen4-sm121a-native "$PATCH_REPO" || {
@@ -35,6 +41,30 @@ fi
 if [ -d "$PATCH_REPO" ]; then
     echo "setup_vllm.sh: running SM121a NVFP4 support checks..."
     bash "$PATCH_REPO/apply.sh" "$HOME/vllm" || echo "setup_vllm.sh: WARNING: support checks failed - service may need manual attention (see output above)"
+fi
+
+# ============================================================================
+# Apply the flashinfer vendor patch (idempotent).
+# Copies ./flashinfer-patch/patched/* over the flashinfer site-packages,
+# backing up each replaced file once to ~/fi-vendor-backup-<date>.
+# Skip with SKIP_FI_VENDOR_PATCH=1.
+# ============================================================================
+if [ "${SKIP_FI_VENDOR_PATCH:-0}" != "1" ] && [ -d "$PATCH_REPO/flashinfer-patch/patched" ]; then
+    FI_DIR=$("$HOME/vllm/bin/python3" -c "import flashinfer, pathlib; print(pathlib.Path(flashinfer.__file__).parent)") || FI_DIR=""
+    if [ -n "$FI_DIR" ] && [ -d "$FI_DIR" ]; then
+        BK="$HOME/fi-vendor-backup-$(date +%Y%m%d)"
+        mkdir -p "$BK"
+        cd "$PATCH_REPO/flashinfer-patch/patched"
+        for f in $(find . -type f); do
+            rel=${f#./}
+            mkdir -p "$BK/$(dirname "$rel")"
+            [ -f "$FI_DIR/$rel" ] && [ ! -f "$BK/$rel" ] && cp "$FI_DIR/$rel" "$BK/$rel"
+            cp "$f" "$FI_DIR/$rel"
+        done
+        echo "setup_vllm.sh: flashinfer vendor patch applied to $FI_DIR (backup: $BK)"
+    else
+        echo "setup_vllm.sh: WARNING: could not locate flashinfer site-packages; vendor patch not applied"
+    fi
 fi
 
 exit 0

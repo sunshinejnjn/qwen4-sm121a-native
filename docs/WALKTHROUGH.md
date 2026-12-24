@@ -155,13 +155,17 @@ content is preserved in the git history.
 ## Integration with the vllm upgrade script (updated 2026-12-08)
 
 `~/setup_vllm.sh` (the vllm/flashinfer upgrade script; reference copy:
-`integration/setup_vllm.sh.reference`) now ends with a **detect-only** step:
+`integration/setup_vllm.sh.reference`) now ends with three steps:
 
 1. Clones or `git pull --ff-only` this repo if missing/stale.
-2. Runs `apply.sh ~/vllm`, which modifies nothing: it verifies the qsa.py
-   capability gate form, the NVFP4 triton routing + local device capability,
-   and that the plugin is installed. Failures fail closed with a clear message
-   and only warn; they never break the upgrade script.
+2. Runs `apply.sh ~/vllm`, which modifies nothing in vLLM site-packages: it
+   verifies the qsa.py capability gate form, the NVFP4 triton routing + local
+   device capability, and that the plugin is installed. Failures fail closed
+   with a clear message and only warn; they never break the upgrade script.
+3. Applies the flashinfer vendor patch from `flashinfer-patch/patched/`
+   (idempotent; backs up replaced files to `~/fi-vendor-backup-<date>`;
+   skip with `SKIP_FI_VENDOR_PATCH=1`). On SM121a this is a gated no-op at
+   runtime, but SM75 hosts sharing this repo need the patch present.
 
 Note: a vllm uninstall/reinstall does not affect the plugin (separate
 editable package); only a full venv rebuild requires reinstalling it once
@@ -169,9 +173,21 @@ editable package); only a full venv rebuild requires reinstalling it once
 
 ## Serve recipes (integration/)
 
-- `integration/vllm-serve-recipe.sh` — validated MTP serve command
+Recipes are split by hardware target:
+
+**GB10 / SM121a:**
+
+- `integration/vllm-serve-recipe-gb10-mtp.sh` — validated MTP serve command
   (num_speculative_tokens=2, nvfp4 KV, fp8 indexer).
-- `integration/vllm-serve-recipe-dflash2.sh` — DFlash2 variant
+- `integration/vllm-serve-recipe-gb10-dflash2.sh` — DFlash2 variant
   (method=dflash, 3 tokens, probabilistic/block sampling, draft model
   `RadixArk/Qwen4-35B-A3B-Dflash2`; download with
   `hf download RadixArk/Qwen4-35B-A3B-Dflash2`).
+
+**RTX 2080Ti / SM75:**
+
+- `integration/vllm-serve-recipe-2080ti.sh` — validated on dl-215
+  (AWQ-W4A16 model, TP=2, `--kv-cache-dtype fp8_per_token_head`,
+  `QWEN4_QSA_PTH=on`, marlin MoE backend, float16). Requires the
+  flashinfer vendor patch (`flashinfer-patch/`) and the plugin; on SM80+
+  hosts the plugin gates are no-ops, so use the GB10 recipes there.

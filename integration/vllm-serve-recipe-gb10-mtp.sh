@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Validated vLLM serve recipe for the NVFP4 Qwen4-35B-A3B target on GB10/SM121a
-# (requires the patches from this repo to be applied first; see apply.sh).
+# (HARDWARE: GB10 / SM121a only; for RTX 2080Ti/SM75 see
+# vllm-serve-recipe-2080ti.sh). Requires the patches from this repo to be
+# applied first; see apply.sh.
 #
 # Replace [your_nvfp4_qwen4_35b_safetensors_model] with your model path or
 # HF repo id, e.g. RadixArk/Qwen4-35B-A3B-NVFP4.
 #
 # This recipe uses the MTP speculative decoder (num_speculative_tokens=2).
-# For DFlash2 instead, see vllm-serve-recipe-dflash2.sh.
+# For DFlash2 instead, see vllm-serve-recipe-gb10-dflash2.sh.
 #
 # --- SSD (disk) offload of the PLE/Engram table (enabled by default below) ---
 # The PLE n-gram embedding rows are kept on disk instead of allocating the

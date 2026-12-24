@@ -94,7 +94,7 @@ new vLLM:
    draft config. `hc_mix` matches the mixed single-stream input (`block_input`,
    output of `attn_hc.mix()`) that the plugin's tap path captures at the tapped
    layer; `hc_mean` is a different mean-reduced source tapped one layer later.
-   The serve recipes now include this flag: `integration/vllm-serve-recipe-dflash2.sh`
+   The serve recipes now include this flag: `integration/vllm-serve-recipe-gb10-dflash2.sh`
    and the SU/SN/draft-model HF cards.
 
 ## What was done
@@ -174,8 +174,9 @@ paged path (now routed to cake) is used instead.
 ### Step 5 — Flip the service
 
 Use a validated serve recipe from `integration/` — for the DFlash2 setup:
-`integration/vllm-serve-recipe-dflash2.sh` (NVFP4 KV + dflash speculative
-config pointing at the HF draft repo above).
+`integration/vllm-serve-recipe-gb10-dflash2.sh` (NVFP4 KV + dflash speculative
+config pointing at the HF draft repo above). For RTX 2080Ti/SM75 hosts use
+`integration/vllm-serve-recipe-2080ti.sh` instead.
 
 <details>
 <summary><b>SSD (disk) offload of the PLE/Engram table — validated 2026-12-08</b></summary>
@@ -349,9 +350,12 @@ fails with "arch not found" for `DFlash2DraftModelVocaTrimJ`.)
   with `pip install -e plugin/`). Provides the Qwen4 hyper-connection taps,
   the DFlash config whitelist, and the d2t candidate remap at runtime.
 - `integration/` — reference copies: `setup_vllm.sh.reference` (the vllm
-  upgrade script, which ends with the detect-only check) and validated
-  `vllm serve` recipes (`vllm-serve-recipe.sh` = MTP variant,
-  `vllm-serve-recipe-dflash2.sh` = DFlash2 variant).
+  upgrade script; detect-only checks + idempotent flashinfer vendor-patch
+  application) and validated `vllm serve` recipes, split by hardware:
+  GB10/SM121a (`vllm-serve-recipe-gb10-mtp.sh` = MTP variant,
+  `vllm-serve-recipe-gb10-dflash2.sh` = DFlash2 variant) and
+  RTX 2080Ti/SM75 (`vllm-serve-recipe-2080ti.sh` = AWQ + fp8_per_token_head
+  + QWEN4_QSA_PTH=on).
 - `docs/WALKTHROUGH.md` — the full step-by-step process write-up (including
   the historical patching procedure, kept for reference).
 
