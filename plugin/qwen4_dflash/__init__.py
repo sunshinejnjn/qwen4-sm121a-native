@@ -24,6 +24,13 @@ What it does
    full target-vocab ids using the checkpoint's ``d2t`` table
    (``draft_id_to_target_id``).
 
+4. **QSA FP16 support (pre-SM80 GPUs).** Injects FP16 acceptance into the
+   Qwen4Exp QSA path so Qwen4 QSA models can run on Turing-class GPUs (e.g.
+   RTX 2080 Ti) whose stock vLLM hard-requires BF16. Gated by
+   ``QWEN4_QSA_FP16`` (default ``auto``: inject only when a visible GPU
+   reports compute capability < 8.0; SM80+ keeps stock behavior by
+   construction). Independent of the DFlash env var; see ``qsa_fp16.py``.
+
 Activation
 ----------
 The taps are installed only when the running process is configured for DFlash
@@ -61,6 +68,22 @@ def _enabled() -> bool:
 
 def register() -> None:
     """vLLM general-plugin entry point. Called once per process."""
+    # --- 0. QSA FP16 support for pre-SM80 GPUs (independent of DFlash). ---
+    # Runs before the DFlash gate below and never crashes plugin loading:
+    # install_qsa_fp16() is fully self-gating (env + GPU capability + native
+    # probe) and rolls back + warns on any anchor mismatch.
+    try:
+        from .qsa_fp16 import install_qsa_fp16
+
+        install_qsa_fp16()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "%s unexpected error in QSA FP16 injection; continuing without it",
+            _PLUGIN_MARKER,
+        )
+
     if not _enabled():
         return
 
