@@ -12,7 +12,7 @@ tags:
 ---
 # Qwen4 NVFP4 KV on DGX Spark / GB10 — native vLLM enablement
 
-> Canonical source: <https://github.com/sunshinejnjn/qwen4-sm121a-native> (this HuggingFace repo is a mirror).
+> Canonical source: <https://github.com/sunshinejnjn/qwen4-sm75-sm121a-native> (this HuggingFace repo is a mirror).
 
 ## Models
 
