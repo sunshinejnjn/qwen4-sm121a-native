@@ -11,12 +11,26 @@ tags:
 - vllm
 - flashinfer
 - kv-cache
+- int4-kv-cache
 ---
 # Qwen4 native vLLM enablement — DGX Spark / GB10 (SM121a) + RTX 2080Ti (SM75)
 
 > Canonical source: <https://github.com/sunshinejnjn/qwen4-sm75-sm121a-native> (this HuggingFace repo is a mirror).
 >
-> **Hardware support:** this repo covers two validated targets. (1) **DGX Spark / GB10 (SM121a)**: NVFP4 KV cache via upstream vLLM + the `qwen4-sm75-dflashvocatrimj-plugin` (DFlash2 taps); the FlashInfer vendor patch is a gated no-op here. (2) **RTX 2080Ti / SM75 (Turing)**: runs Qwen4-35B-A3B under vLLM with AWQ W4A16 weights and the plugin-injected **FP8 per-token-head KV cache** (`--kv-cache-dtype fp8_per_token_head` + `QWEN4_QSA_PTH=on`) on top of the FlashInfer QSA native-kernel vendor patch — see `integration/vllm-serve-recipe-2080ti.sh` and `integration/setup_vllm-2080ti.sh.reference`. On SM80+ hardware the plugin gates are no-ops, so stock vLLM behavior is preserved by construction.
+> **Hardware support:** this repo covers two validated targets. (1) **DGX Spark / GB10 (SM121a)**: NVFP4 KV cache via upstream vLLM + the `qwen4-sm75-dflashvocatrimj-plugin` (DFlash2 taps); the FlashInfer vendor patch is a gated no-op here. (2) **RTX 2080Ti / SM75 (Turing)**: runs Qwen4-35B-A3B under vLLM with AWQ W4A16 weights and the plugin-injected **FP8 or INT4 per-token-head KV cache** (`--kv-cache-dtype fp8_per_token_head` or `int4_per_token_head`, + `QWEN4_QSA_PTH=on`) on top of the FlashInfer QSA native-kernel vendor patch — see `integration/vllm-serve-recipe-2080ti.sh` and `integration/setup_vllm-2080ti.sh.reference`. On SM80+ hardware the plugin gates are no-ops, so stock vLLM behavior is preserved by construction.
+>
+> **Current version: v0.4** — INT4 per-token-head KV cache support on SM75 (see [Version history](#version-history) and [INT4 per-token-head KV cache on SM75](#int4-per-token-head-kv-cache-on-sm75)).
+
+## Version history
+
+| Version | Date | Highlights |
+|---|---|---|
+| **v0.1** | 2026-12-06 … 12-16 | Earliest usable version: native GB10/SM121a enablement — NVFP4 KV cache + MTP speculative decoding, DFlash2 draft support, `setup_vllm.sh` integration, HF model references |
+| **v0.2** | 2026-12-23 | Content-adaptive plugin: probes the installed vLLM at install time and skips anything upstream already supports natively (fail-closed splice fallback); still SM121a-only |
+| **v0.3** | 2026-12-24 … 12-26 | SM75/RTX 2080Ti support (AWQ W4A16 weights + plugin-injected FP8 per-token-head KV cache); repo and plugin renamed to `qwen4-sm75-sm121a-native` / `qwen4_sm75_dflashvocatrimj` |
+| **v0.4** | 2026-12-26 | **INT4 per-token-head KV cache** support on SM75 — `--kv-cache-dtype int4_per_token_head`, plugin-injected (see [below](#int4-per-token-head-kv-cache-on-sm75)) |
+
+Git tags `v0.1`–`v0.4` mark these versions. Early milestones (pre-v0.2) carry `legacy-*` tags — renamed from the old fine-grained `v0.x-*` scheme to avoid a numbering collision with this history.
 
 ## Models
 
@@ -364,13 +378,42 @@ hf download jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim
 (Requires the `qwen4-sm75-dflashvocatrimj-plugin` installed — see above — otherwise vLLM
 fails with "arch not found" for `DFlash2DraftModelVocaTrimJ`.)
 
+## INT4 per-token-head KV cache on SM75
+
+Since v0.4 the plugin extends the Qwen4Exp QSA backend to accept
+`--kv-cache-dtype int4_per_token_head` on SM75 (Turing) hosts, alongside the
+FP8 per-token-head mode:
+
+- **What it is** — a software-simulated INT4 KV cache: per-token-head scale +
+  zero-point quantization with two 4-bit values packed per byte (uint8 storage
+  by design; no INT4 tensor-core path needed). The writer reuses upstream
+  vLLM's int4 quantize+pack kernel; the reader is a Triton split-K attention
+  kernel provided by the plugin
+  (`plugin/qwen4_sm75_dflashvocatrimj/qsa_int4_pth.py`).
+- **How to enable** — `--kv-cache-dtype int4_per_token_head` together with
+  `QWEN4_QSA_PTH=on` (the same env gate as the FP8 per-token-head mode; see
+  `integration/vllm-serve-recipe-2080ti.sh`). Injection is capability-gated
+  (`QWEN4_QSA_INT4`, default `auto`): it only applies where the Tier-1 FP16
+  QSA injection fires (SM75-class GPUs); on SM80+ hosts the gates are no-ops
+  and stock vLLM behavior is preserved.
+- **Constraints** — requires `head_dim=256`; not compatible with HiSparse
+  (`index_group`); fails fast at construction if the installed vLLM lacks the
+  upstream int4 writer plumbing.
+- **Validated** — loads and serves correctly on 2× RTX 2080Ti 22G (TP2) with
+  vLLM `0.36.0rc1.dev802`: ~7.9 GiB KV budget, ~1.36M-token capacity, full
+  1M context auto-fits; temperature-0 smoke tests pass. Accuracy validation
+  against the FP8 per-token-head baseline (GSM8K/BoolQ/TEB under the standard
+  protocol) is run separately; results will follow in a docs update.
+
 ## Repository contents
 
 - `apply.sh` — one-command detect-only support check (see below); modifies
   nothing in site-packages.
 - `plugin/` — the `qwen4-sm75-dflashvocatrimj-plugin` vLLM plugin (vendored source; install
   with `pip install -e plugin/`). Provides the Qwen4 hyper-connection taps,
-  the DFlash config whitelist, and the d2t candidate remap at runtime.
+  the DFlash config whitelist, the d2t candidate remap, and the SM75 KV-cache
+  paths at runtime: QSA FP16 injection (pre-SM80), FP8 per-token-head
+  (`qsa_fp8_pth.py`), and INT4 per-token-head (`qsa_int4_pth.py`, v0.4).
 - `integration/` — reference copies: `setup_vllm.sh.reference` (GB10/SM121a
   vllm upgrade script; detect-only checks + idempotent flashinfer
   vendor-patch application) and `setup_vllm-2080ti.sh.reference` (215/SM75
@@ -380,7 +423,7 @@ fails with "arch not found" for `DFlash2DraftModelVocaTrimJ`.)
   GB10/SM121a (`vllm-serve-recipe-gb10-mtp.sh` = MTP variant,
   `vllm-serve-recipe-gb10-dflash2.sh` = DFlash2 variant) and
   RTX 2080Ti/SM75 (`vllm-serve-recipe-2080ti.sh` = AWQ + fp8_per_token_head
-  + QWEN4_QSA_PTH=on).
+  or int4_per_token_head + QWEN4_QSA_PTH=on).
 - `docs/WALKTHROUGH.md` — the full step-by-step process write-up (including
   the historical patching procedure, kept for reference).
 

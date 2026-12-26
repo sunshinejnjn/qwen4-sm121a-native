@@ -6,8 +6,9 @@
 # HARDWARE SCOPE: SM75 (compute capability 7.5). Requires the QSA FP16 stack:
 #   1. flashinfer vendor patch applied (see ../flashinfer-patch/README.md)
 #   2. qwen4-sm75-dflashvocatrimj-plugin installed (pip install -e ../plugin)
-#   3. Environment QWEN4_QSA_PTH=on (FP8 per-token-head KV cache; the plugin
-#      injects the native pth attention/indexer/writer path on SM75)
+#   3. Environment QWEN4_QSA_PTH=on (FP8/INT4 per-token-head KV cache; the plugin
+#      injects the native pth attention/indexer/writer path on SM75. Since v0.4
+#      the same gate also covers --kv-cache-dtype int4_per_token_head.)
 # On SM80+ hardware this recipe's flags still work, but the plugin gates are
 # no-ops there (stock vLLM behavior) — use the GB10 recipes instead.
 #
@@ -17,6 +18,11 @@
 # Key SM75-specific choices:
 #   --kv-cache-dtype fp8_per_token_head  (plugin-injected native path; plain
 #       fp8 also works but pth is the validated configuration)
+#       Since v0.4: int4_per_token_head is also supported on SM75 (software-
+#       simulated INT4 KV; cuts per-token KV storage roughly in half vs fp8 pth,
+#       head_dim//2+16 B vs head_dim+16 B per token-head). Set
+#       KV_DTYPE=int4_per_token_head to use it; accuracy validation vs the fp8
+#       baseline was still in progress when this recipe was updated.
 #   --moe-backend marlin                 (SM75-friendly MoE backend)
 #   --dtype float16                      (SM75 has no bf16)
 #   --gpu_memory_utilization 0.97        (22G cards; KV cache ~8.5 GiB total)
@@ -25,6 +31,8 @@
 #   Environment="QWEN4_QSA_PTH=on" and CUDA_VISIBLE_DEVICES=1,3.
 # If the QSA triton warmup crash reappears after a vllm update, check that
 # the plugin's warmup-skip transform is still active (see tests/215/).
+
+KV_DTYPE="${KV_DTYPE:-fp8_per_token_head}"
 
 OMP_NUM_THREADS=4 QWEN4_QSA_PTH=on vllm serve \
     /home/jnjn/models/Swift-Qwen4-35B-A3B-AWQ-W4A16-GS128 \
@@ -35,7 +43,7 @@ OMP_NUM_THREADS=4 QWEN4_QSA_PTH=on vllm serve \
     --enable-auto-tool-choice \
     --served-model-name swift-qwen4-35b-a3b qwen4-35b-a3b qwen4 qwen-moe qwen qwen-4.x-moe qwen4x pm2026 \
     --gpu_memory_utilization 0.97 \
-    --kv-cache-dtype fp8_per_token_head \
+    --kv-cache-dtype "$KV_DTYPE" \
     --max_model_len auto \
     --attention-config.indexer_kv_dtype auto \
     --max-num-seqs 32 \

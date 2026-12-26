@@ -122,7 +122,7 @@ Originals preserved.
 `~/vllm` now runs Qwen4-35B-A3B with **NVFP4 KV cache on native SM121a cake
 kernels**, MTP speculative decoding, indexer fp8 — all without Docker.
 
-## DFlash2 adaptation (2026-12-06, tag v0.2-dflash2)
+## DFlash2 adaptation (2026-12-06, tag legacy-dflash2)
 
 Adds DFlash2 speculative decoding on top of the NVFP4 KV runtime:
 
