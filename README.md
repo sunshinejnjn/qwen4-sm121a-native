@@ -20,13 +20,31 @@ tags:
 
 ## Models
 
-**Main model (this repo's derivative, NVFP4 + BF16 GDN + NVFP4 out_proj, DGX Spark native vLLM):**
+**Main model (SU — this repo's derivative, NVFP4 + BF16 GDN + NVFP4 out_proj, DGX Spark native vLLM):**
 
 **[jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4](https://huggingface.co/jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4)**
 (HuggingFace). Download with the HF CLI:
 
 ```
 hf download jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4
+```
+
+**Alternative NVFP4 model (SN — NVFP4 Spark, quantized from nvidia/Qwen4-35B-NVFP4):**
+
+**[jnjn/Qwen4-35B-NVFP4-Spark](https://huggingface.co/jnjn/Qwen4-35B-NVFP4-Spark)**
+(HuggingFace). NVFP4/MXFP8 (ModelOpt) quantization for DGX Spark / GB10 with MTP speculative decoding; on Spark hosts it runs via a separate `vllm-sn.service` unit (disabled by default, for manual / A-B runs). Download with the HF CLI:
+
+```
+hf download jnjn/Qwen4-35B-NVFP4-Spark
+```
+
+**SM75 / RTX 2080Ti model (ST — AWQ W4A16 for Turing):**
+
+**[jnjn/Swift-Qwen4-35B-A3B-AWQ-RTX2080Ti](https://huggingface.co/jnjn/Swift-Qwen4-35B-A3B-AWQ-RTX2080Ti)**
+(HuggingFace). AWQ W4A16 (int4, gs128) derivative of the Swift fine-tune [ukisai/Swift-Qwen4-35B-A3B](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B) (built on [Michael6789/Swift-Qwen4-35B-A3B-AWQ-W4A16-GS128](https://huggingface.co/Michael6789/Swift-Qwen4-35B-A3B-AWQ-W4A16-GS128)), with the lm_head/vision parts retuned to MXFP8 so everything runs on native SM75 kernels (Marlin int4 + emulation); validated on 2× RTX 2080Ti 22G (TP2) with vLLM `0.36.0rc1.dev802` — see `integration/vllm-serve-recipe-2080ti.sh` for the SM75 serve configuration. Download with the HF CLI:
+
+```
+hf download jnjn/Swift-Qwen4-35B-A3B-AWQ-RTX2080Ti
 ```
 
 **Companion DFlash2 draft model (speculative decoding):**
@@ -38,7 +56,7 @@ hf download jnjn/Qwen4-35B-A3B-Spark-UC-NVFP4
 hf download jnjn/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim
 ```
 
-Both models are kept side by side under `~/models/` (e.g.
+The main model (SU) and its DFlash2 draft companion are kept side by side under `~/models/` (e.g.
 `~/models/Qwen4-35B-A3B-Spark-UC-NVFP4` and
 `~/models/Qwen4-35B-A3B-Dflash2-NVFP4-vLLM-VocaTrim`); the systemd service
 `vllm-qwen4.service` points `--model` at the main model and
