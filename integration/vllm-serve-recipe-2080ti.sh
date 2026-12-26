@@ -22,7 +22,8 @@
 #       simulated INT4 KV; cuts per-token KV storage roughly in half vs fp8 pth,
 #       head_dim//2+16 B vs head_dim+16 B per token-head). Set
 #       KV_DTYPE=int4_per_token_head to use it; accuracy validation vs the fp8
-#       baseline was still in progress when this recipe was updated.
+#       baseline (GSM8K/BoolQ/TEB, 2026-12-26) found quality-neutral results
+#       (see README, "INT4 per-token-head KV cache on SM75").
 #   --moe-backend marlin                 (SM75-friendly MoE backend)
 #   --dtype float16                      (SM75 has no bf16)
 #   --gpu_memory_utilization 0.97        (22G cards; KV cache ~8.5 GiB total)

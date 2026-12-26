@@ -401,9 +401,15 @@ FP8 per-token-head mode:
   upstream int4 writer plumbing.
 - **Validated** — loads and serves correctly on 2× RTX 2080Ti 22G (TP2) with
   vLLM `0.36.0rc1.dev802`: ~7.9 GiB KV budget, ~1.36M-token capacity, full
-  1M context auto-fits; temperature-0 smoke tests pass. Accuracy validation
-  against the FP8 per-token-head baseline (GSM8K/BoolQ/TEB under the standard
-  protocol) is run separately; results will follow in a docs update.
+  1M context auto-fits; temperature-0 smoke tests pass.
+- **Quality validation** (2026-12-26, vs the FP8 per-token-head baseline on
+  the same host and protocol) — quality-neutral:
+  - GSM8K: **95.53%** (1260/1319) vs baseline 95.60% — within noise.
+  - BoolQ: **91.50%** (2992/3270) vs baseline 91.10% — within noise.
+  - TEB hard mode: **93/100** (equal to baseline); needle-in-a-haystack
+    **100% (15/15)** at every depth up to ~349K tokens (equal to baseline).
+  - 0 request timeouts / 0 errors across the full suite; serving throughput
+    70.8 tok/s (single-stream), 89.0 tok/s (c2), 78.5 tok/s (c4).
 
 ## Repository contents
 
