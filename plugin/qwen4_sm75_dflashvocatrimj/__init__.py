@@ -118,6 +118,24 @@ def register() -> None:
             _PLUGIN_MARKER,
         )
 
+    # --- 0d. INT4 per-token-head KV cache for pre-SM80 GPUs. ---
+    # Stacks on Tier 1 + Stage 2 above (requires both installed; its anchors target
+    # their generated source). Writer reuses upstream's int4 quantize+pack kernel;
+    # reader is this package's own Triton split-K kernel. In-memory splicing only;
+    # no site-packages edits. Gated by QWEN4_QSA_INT4 (default auto). Same fail-safe
+    # contract: any failure rolls back and leaves the FP8-pth path intact.
+    try:
+        from .qsa_int4_pth import install_qsa_int4
+
+        install_qsa_int4()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception(
+            "%s unexpected error in QSA INT4-pth injection; continuing without it",
+            _PLUGIN_MARKER,
+        )
+
     if not _enabled():
         return
 
